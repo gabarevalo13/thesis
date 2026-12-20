@@ -1,0 +1,399 @@
+<!DOCTYPE html><html lang="en"><head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DISLOCATE — Local Settings</title>
+  <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
+  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
+globalThis.tailwind = globalThis.tailwind || {};
+globalThis.tailwind.config = {
+  darkMode: 'class',
+  theme: {
+    extend: {
+      colors: {
+        'collapsed': '#EF4444',
+        'collapsed-container': '#7F1D1D',
+        'flooded': '#0EA5E9',
+        'flooded-container': '#0C4A6E',
+        'landslide': '#F59E0B',
+        'landslide-container': '#78350F',
+        'live': '#047857',
+        'live-container': '#ECFDF5',
+        'tactical-map': '#0B1220',
+        'tactical-map-surface': '#131D31',
+        'tactical-map-border': '#1E2D45',
+        'on-tactical-map': '#E2E8F0',
+        'on-tactical-map-muted': '#94A3B8',
+        'light-primary': '#0F172A',
+        'light-on-primary': '#FFFFFF',
+        'light-primary-container': '#131B2E',
+        'light-on-primary-container': '#DAE2FD',
+        'light-secondary': '#006398',
+        'light-on-secondary': '#FFFFFF',
+        'light-secondary-container': '#E7F2FF',
+        'light-on-secondary-container': '#00476E',
+        'light-tertiary': '#3F465C',
+        'light-on-tertiary': '#FFFFFF',
+        'light-tertiary-container': '#EEF0FF',
+        'light-on-tertiary-container': '#131B2E',
+        'light-error': '#BA1A1A',
+        'light-on-error': '#FFFFFF',
+        'light-error-container': '#FFDAD6',
+        'light-on-error-container': '#93000A',
+        'light-background': '#F4F6FA',
+        'light-on-background': '#0D1C2E',
+        'light-surface': '#F4F6FA',
+        'light-surface-dim': '#DCE9FF',
+        'light-surface-bright': '#FFFFFF',
+        'light-surface-container-lowest': '#FFFFFF',
+        'light-surface-container-low': '#EFF4FF',
+        'light-surface-container': '#E6EEFF',
+        'light-surface-container-high': '#DCE9FF',
+        'light-surface-container-highest': '#D5E3FC',
+        'light-on-surface': '#0D1C2E',
+        'light-surface-variant': '#E2E2E9',
+        'light-on-surface-variant': '#45464D',
+        'light-outline': '#76777D',
+        'light-outline-variant': '#CBD5E1',
+        'light-inverse-surface': '#0F172A',
+        'light-inverse-on-surface': '#F8FAFC',
+        'light-inverse-primary': '#BEC6E0',
+        'light-shadow': '#000000',
+        'light-scrim': '#000000',
+        'dark-primary': '#BEC6E0',
+        'dark-on-primary': '#283044',
+        'dark-primary-container': '#0F172A',
+        'dark-on-primary-container': '#DAE2FD',
+        'dark-secondary': '#93CCFF',
+        'dark-on-secondary': '#003351',
+        'dark-secondary-container': '#004B73',
+        'dark-on-secondary-container': '#CCE5FF',
+        'dark-tertiary': '#DEC29A',
+        'dark-on-tertiary': '#3E2D11',
+        'dark-tertiary-container': '#231500',
+        'dark-on-tertiary-container': '#FCDEB5',
+        'dark-error': '#FFB4AB',
+        'dark-on-error': '#690005',
+        'dark-error-container': '#93000A',
+        'dark-on-error-container': '#FFDAD6',
+        'dark-background': '#051425',
+        'dark-on-background': '#D5E3FC',
+        'dark-surface': '#051425',
+        'dark-surface-dim': '#051425',
+        'dark-surface-bright': '#2C3A4D',
+        'dark-surface-container-lowest': '#010F20',
+        'dark-surface-container-low': '#0D1C2E',
+        'dark-surface-container': '#122032',
+        'dark-surface-container-high': '#1D2B3D',
+        'dark-surface-container-highest': '#283648',
+        'dark-on-surface': '#D5E3FC',
+        'dark-surface-variant': '#45464D',
+        'dark-on-surface-variant': '#C6C6CD',
+        'dark-outline': '#909097',
+        'dark-outline-variant': '#45464D',
+        'dark-inverse-surface': '#D5E3FC',
+        'dark-inverse-on-surface': '#233144',
+        'dark-inverse-primary': '#565E74',
+        'dark-shadow': '#000000',
+        'dark-scrim': '#000000',
+      },
+      borderRadius: {
+        'sm': '6px',
+        'DEFAULT': '8px',
+        'md': '12px',
+        'lg': '16px',
+        'xl': '20px',
+        'full': '9999px',
+      },
+      spacing: {
+        'gutter-xs': '4px',
+        'gutter-sm': '8px',
+        'gutter-md': '12px',
+        'gutter-lg': '16px',
+        'gutter-xl': '20px',
+        'section': '24px',
+        'page-margin': '12px',
+      },
+      fontFamily: {
+        'display': ['"Alatsi"', 'sans-serif'],
+        'headline': ['"Alatsi"', 'sans-serif'],
+        'title': ['"Instrument Sans"', 'sans-serif'],
+        'body': ['"Instrument Sans"', 'sans-serif'],
+        'label': ['"Instrument Sans"', 'sans-serif'],
+        'mono': ['"Red Hat Mono"', 'monospace'],
+      },
+      fontSize: {
+        'display-md': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '400' }],
+        'display-md-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '400' }],
+        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '400' }],
+        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '700' }],
+        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
+        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
+        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
+        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
+        'label-lg': ['13px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
+        'label-md': ['12px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '700' }],
+        'label-sm': ['12px', { lineHeight: '12px', letterSpacing: '0.4px', fontWeight: '600' }],
+        'mono-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
+        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
+      },
+      transitionDuration: {
+        'state-change': '120ms',
+        'surface-enter': '200ms',
+        'surface-exit': '140ms',
+      },
+      transitionDelay: {
+        'state-change': '0ms',
+        'surface-enter': '0ms',
+        'surface-exit': '0ms',
+      },
+      transitionTimingFunction: {
+        'state-change': 'ease-out',
+        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
+        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
+      },
+    },
+  },
+};
+if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
+</script>
+  <link href="https://fonts.googleapis.com/css2?family=Alatsi&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <style>
+    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
+      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
+      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
+    }
+    [hidden] { display: none !important; }
+  </style>
+</head>
+<body class="bg-light-surface text-light-on-surface font-body">
+  <div class="min-h-[1024px] max-h-[1024px] overflow-hidden flex flex-col bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen|||max-h-[1024px]===max-h-screen">
+
+    <!-- Shared Top Bar -->
+    <header class="h-14 shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg flex items-center justify-between gap-gutter-md">
+      <div class="flex items-center gap-gutter-lg">
+        <nav aria-label="GCS Modes" class="flex items-center gap-gutter-sm">
+          <a href="../settings-view/SettingsView.html" data-component-id="button-icon-active" data-component-type="button" data-component-variant="icon" aria-label="Local Settings" aria-current="page" title="Local Settings" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-primary text-light-on-primary shadow-sm transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
+          </a>
+          <a href="../map-view/MapView.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Map and Localization" title="Map &amp; Localization" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">location_on</span>
+          </a>
+          <a href="../ai-capture/AICapture.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="AI Capture" title="AI Capture" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">smart_toy</span>
+          </a>
+          <a href="../gallery-view/GalleryView.html" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Auto-Captured Gallery" title="Auto-Captured Gallery" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
+            <span class="material-symbols-outlined text-title-md" aria-hidden="true">photo_library</span>
+          </a>
+        </nav>
+
+        <div class="flex items-center gap-gutter-sm pl-gutter-sm border-l border-light-outline-variant">
+          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Live telemetry active" class="inline-block w-2.5 h-2.5 rounded-full bg-live"></span>
+          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface tracking-tight">DISLOCATE</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Local</span>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-gutter-lg">
+        <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">
+          <span class="material-symbols-outlined text-title-sm text-light-on-surface-variant" aria-hidden="true">laptop_mac</span>
+          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface">50%</span>
+          <span class="material-symbols-outlined text-title-sm text-landslide" aria-hidden="true">battery_5_bar</span>
+        </div>
+
+        <div class="flex items-center gap-gutter-sm">
+          <span data-design-text-token="headline-md" class="font-title text-headline-md tabular-nums text-light-on-surface">11:59 PM</span>
+          <div class="flex flex-col leading-none">
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">MON</span>
+            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">03 MAR</span>
+          </div>
+        </div>
+
+        <div class="inline-flex items-center gap-gutter-xs pl-gutter-md border-l border-light-outline-variant">
+          <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">partly_cloudy_day</span>
+          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Cloudy</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Two-Column GCS Workspace -->
+    <main class="flex-1 min-h-0 grid grid-cols-[280px_1fr] gap-gutter-md p-gutter-md">
+
+      <!-- Narrow Left Column: 3 Compact Preview Cards -->
+      <aside class="min-h-0 flex flex-col gap-gutter-md">
+
+        <!-- Location & Map Preview -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm shrink-0">
+          <header class="flex items-center justify-between">
+            <h2 data-design-text-token="label-md" class="font-label text-label-md uppercase text-light-on-surface-variant">LOCATION &amp; MAP</h2>
+            <a href="../map-view/MapView.html" data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary hover:underline">Open</a>
+          </header>
+          <a href="../map-view/MapView.html" class="block relative rounded-md overflow-hidden bg-tactical-map border border-tactical-map-border h-32">
+            <svg class="w-full h-full" viewBox="0 0 280 130" aria-hidden="true">
+              <rect width="280" height="130" fill="#0B1220"></rect>
+              <path d="M 0 65 L 280 58 M 140 0 L 148 130" stroke="#334155" stroke-width="3" fill="none"></path>
+              <path d="M 92 105 L 96 62 L 144 60 L 143 32" stroke="#0EA5E9" stroke-width="2" stroke-dasharray="4 3" fill="none"></path>
+              <circle cx="144" cy="60" r="4.5" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="2"></circle>
+              <circle cx="72" cy="36" r="3.5" fill="#F59E0B"></circle>
+              <circle cx="88" cy="48" r="3.5" fill="#0EA5E9"></circle>
+              <circle cx="143" cy="28" r="3.5" fill="#EF4444"></circle>
+              <circle cx="192" cy="84" r="3.5" fill="#F59E0B"></circle>
+            </svg>
+          </a>
+        </article>
+
+        <!-- Drone AI Feed Preview -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm shrink-0">
+          <header class="flex items-center justify-between">
+            <h2 data-design-text-token="label-md" class="font-label text-label-md uppercase text-light-on-surface-variant">DRONE AI FEED</h2>
+            <a href="../ai-capture/AICapture.html" data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary hover:underline">Open</a>
+          </header>
+          <a href="../ai-capture/AICapture.html" class="block relative rounded-md overflow-hidden bg-tactical-map border border-tactical-map-border h-32">
+            <img src="images/image_1.png" alt="Drone AI feed preview" class="w-full h-full object-cover opacity-85">
+            <div class="absolute top-2 left-2 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-tactical-map/90 border border-tactical-map-border">
+              <span class="w-2 h-2 rounded-full bg-collapsed" aria-hidden="true"></span>
+              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-tactical-map">AI CAPTURE</span>
+            </div>
+            <div class="absolute top-4 right-5 w-16 h-14 border-2 border-collapsed bg-collapsed/15 rounded-sm">
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm bg-collapsed text-light-primary px-gutter-xs -top-4 left-0 absolute whitespace-nowrap">collapsed 0.89</span>
+            </div>
+          </a>
+        </article>
+
+        <!-- Auto-Captured Gallery (44) -->
+        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm flex-1 min-h-0">
+          <header class="flex items-center justify-between">
+            <h2 data-design-text-token="label-md" class="font-label text-label-md uppercase text-light-on-surface-variant">AUTO-CAPTURED GALLERY (44)</h2>
+            <a href="../gallery-view/GalleryView.html" data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary hover:underline">View</a>
+          </header>
+
+          <div class="grid grid-cols-3 gap-gutter-xs">
+            <a href="../gallery-view/GalleryView.html" class="relative rounded-sm overflow-hidden bg-tactical-map border border-tactical-map-border h-20">
+              <img src="images/image_2.png" alt="Gallery frame 0.87" class="w-full h-full object-cover opacity-80">
+              <div class="absolute inset-2 border border-flooded rounded-sm"></div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.87</span>
+            </a>
+            <a href="../gallery-view/GalleryView.html" class="relative rounded-sm overflow-hidden bg-tactical-map border border-tactical-map-border h-20">
+              <img src="images/image_1.png" alt="Gallery frame 0.77" class="w-full h-full object-cover opacity-80">
+              <div class="absolute inset-2 border border-collapsed rounded-sm"></div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.77</span>
+            </a>
+            <a href="../gallery-view/GalleryView.html" class="relative rounded-sm overflow-hidden bg-tactical-map border border-tactical-map-border h-20">
+              <img src="images/image_3.png" alt="Gallery frame 0.79" class="w-full h-full object-cover opacity-80">
+              <div class="absolute inset-2 border border-landslide rounded-sm"></div>
+              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.79</span>
+            </a>
+          </div>
+        </article>
+      </aside>
+
+      <!-- Large Interactive Local Settings & DJI Stream Monitoring Panel -->
+      <section aria-label="Local Settings and DJI Stream Monitoring" class="min-h-0 flex flex-col justify-between bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-xl">
+
+        <div class="flex flex-col gap-gutter-xl">
+          <!-- Panel Header -->
+          <header class="flex items-start justify-between gap-gutter-md pb-gutter-lg border-b border-light-outline-variant">
+            <div>
+              <h1 data-design-text-token="headline-md" class="font-title text-headline-md text-light-on-surface">Local Settings &amp; DJI Stream Monitoring</h1>
+              <p data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface-variant mt-gutter-xs">Connect your system to the DJI environment via RTMP stream, local AI weights, and offline storage.</p>
+            </div>
+            <span data-component-id="badge-status" data-component-type="badge" data-component-variant="status" role="status" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-xs rounded-full bg-live-container text-live border border-live font-label shrink-0">
+              <span class="w-2 h-2 rounded-full bg-live" aria-hidden="true"></span>
+              <span data-design-text-token="label-md" class="text-label-md">RTMP Active</span>
+            </span>
+          </header>
+
+          <!-- Two-Column Settings Content -->
+          <div class="grid grid-cols-2 gap-gutter-xl items-start">
+
+            <!-- Left Column: DJI Stream Monitoring -->
+            <div class="flex flex-col gap-gutter-md">
+              <h2 data-design-text-token="label-md" class="font-label text-label-md uppercase text-light-on-surface-variant">DJI STREAM MONITORING</h2>
+
+              <!-- Active Dark RTMP Stream Card -->
+              <div class="rounded-md bg-light-primary text-light-on-primary p-gutter-lg flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <div class="w-10 h-10 rounded-md bg-live flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-title-md text-light-on-primary" aria-hidden="true">wifi</span>
+                  </div>
+                  <div class="min-w-0">
+                    <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-primary">DJI RTMP Stream</h3>
+                    <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-primary-container truncate">rtmp://localhost:1935/dji/live</p>
+                  </div>
+                </div>
+                <span data-design-text-token="label-md" class="font-label text-label-md px-gutter-sm py-gutter-xs rounded bg-live text-light-on-primary shrink-0">Live</span>
+              </div>
+
+              <!-- Hotspot Status Card -->
+              <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-lg flex items-center justify-between gap-gutter-md">
+                <div class="flex items-center gap-gutter-md min-w-0">
+                  <div class="w-10 h-10 rounded-md bg-light-secondary flex items-center justify-center shrink-0">
+                    <span class="material-symbols-outlined text-title-md text-light-on-secondary" aria-hidden="true">wifi_tethering</span>
+                  </div>
+                  <div class="min-w-0">
+                    <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Hotspot Status</h3>
+                    <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">On · 1 device connected</p>
+                  </div>
+                </div>
+                <span data-design-text-token="label-md" class="font-label text-label-md px-gutter-sm py-gutter-xs rounded bg-light-secondary text-light-on-secondary shrink-0">1 Linked</span>
+              </div>
+            </div>
+
+            <!-- Right Column: Local System & Storage -->
+            <div class="flex flex-col gap-gutter-md">
+              <h2 data-design-text-token="label-md" class="font-label text-label-md uppercase text-light-on-surface-variant">LOCAL SYSTEM &amp; STORAGE</h2>
+
+              <div class="grid grid-cols-2 gap-gutter-md">
+                <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Local AI Model</h3>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">YOLOv8 (best.pt · Conf ≥ 0.70)</p>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-live mt-gutter-xs">GPU Ready</span>
+                </div>
+
+                <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Offline Map Cache</h3>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">local_sector.mbtiles</p>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs">RTK 16 Sats</span>
+                </div>
+
+                <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Auto-Capture Folder</h3>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">./dataset/mission_04/</p>
+                  <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant mt-gutter-xs tabular-nums">44 YOLO frames saved</span>
+                </div>
+
+                <div class="rounded-md bg-light-surface-container-lowest border border-light-outline-variant p-gutter-md flex flex-col gap-gutter-xs">
+                  <h3 data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Local Disk Storage</h3>
+                  <p data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">124.5 GB Free on Laptop</p>
+                  <span data-design-text-token="label-md" class="font-label text-label-md text-live mt-gutter-xs">Ready for Photo &amp; Video</span>
+                </div>
+              </div>
+            </div>
+
+          </div>
+        </div>
+
+        <!-- Bottom Export Mission Bar -->
+        <footer class="rounded-md bg-light-surface-container-low border border-light-outline-variant p-gutter-md flex items-center justify-between gap-gutter-md">
+          <div>
+            <p id="export-status" data-design-text-token="body-md" class="font-body text-body-md text-light-on-surface">Export localized pins &amp; dataset labels</p>
+          </div>
+          <button data-component-id="button-primary" data-component-type="button" data-component-variant="primary" type="button" onclick="confirmExport()" class="inline-flex items-center justify-center gap-gutter-sm px-gutter-lg py-gutter-sm rounded bg-light-primary text-light-on-primary font-label hover:bg-light-primary-container transition-colors duration-state-change ease-state-change">
+            <span data-design-text-token="label-lg" class="text-label-lg">Export Mission</span>
+          </button>
+        </footer>
+
+      </section>
+    </main>
+  </div>
+
+  <script>
+    function confirmExport() {
+      document.getElementById('export-status').textContent = 'Mission package ready in ./dataset/mission_04/ (44 frames, 18 localized pins).';
+    }
+  </script>
+
+
+</body></html>

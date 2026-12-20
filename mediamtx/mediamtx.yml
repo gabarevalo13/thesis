@@ -1,0 +1,21 @@
+# DISLOCATE Local MediaMTX Configuration
+# Receives DJI RTMP stream on :1935 and exposes local RTSP on :8554.
+
+logLevel: info
+logDestinations: [stdout]
+
+# RTSP server (enabled)
+rtsp: yes
+rtspAddress: :8554
+
+# RTMP server (enabled for DJI GO 4 / DJI Fly Custom RTMP)
+rtmp: yes
+rtmpAddress: :1935
+
+# HLS and WebRTC (disabled for low-latency local OpenCV ingestion)
+hls: no
+webrtc: no
+
+paths:
+  live/drone:
+    source: publisher
