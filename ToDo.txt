@@ -1,0 +1,15 @@
+What is lacking in the system:
+1. Check for the progress of the next tasks, if unfinished, continue, if finished, check the next task.
+2. Remove all dummy or synthetic datas, connections, etc. from the system
+3. Connect all the status display to its correct monitored variable [Ex. device's/laptop's battery, or DJI RTMP streaming status]
+4. Make the default tab, upon startup, the "settings" 
+5. In the AI-capture, the "capture photo" and "record video" buttons should do just as their names suggest and should be saved onto the file location dictated in the "settings"
+6. The stream time should match the how long the DJI stream and the system is connected
+7. The Map should be the from google map: Subic Ilaya, Philippines, with its boundary
+8. The maps should also track the gps location of the drone
+9. In maps, there should also be a manual pinning of selected disaster [flood, landslide, damaged houses]
+10. In "Settings", the "Export missions" should export the photos taken with bounding boxes and metadata, the videos, the gps pins, and other stats.
+11. The purge capture should delete all data captured, but before completing, there should be confirmation first
+12. The ratio of the webapp viewport should fit the size of the device's screen in landscape and should scale accordingly without having to scroll
+13. if the system detects that there are no connections, let the system show, do not include any synthetic data
+14. If the system detects that there is no AI model yet, let the display show, but let the system run even if there is yet to have an AI model

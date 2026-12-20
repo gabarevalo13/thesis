@@ -8,13 +8,14 @@ import json
 import socket
 import time
 import zipfile
+from collections import Counter
 from contextlib import asynccontextmanager
 from datetime import datetime
 from pathlib import Path
 from typing import Optional
 
 import psutil
-from fastapi import FastAPI, Query
+from fastapi import FastAPI, HTTPException, Query
 from fastapi.responses import FileResponse, RedirectResponse, StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
@@ -24,11 +25,33 @@ from yolo_engine import YoloEngine
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 FRONTEND_DIR = BASE_DIR / "frontend"
-CAPTURES_DIR = BASE_DIR / "captures"
+DEFAULT_CAPTURES_DIR = BASE_DIR / "captures"
 MODELS_DIR = BASE_DIR / "models"
+SETTINGS_FILE = BASE_DIR / "settings.json"
 
 MODEL_PATH = MODELS_DIR / "yolo26n_dislocate.pt"
 RTMP_LOCAL_URL = "rtmp://127.0.0.1:1935/live/drone"
+
+
+def load_settings() -> dict:
+    defaults = {"capture_dir": str(DEFAULT_CAPTURES_DIR)}
+    if not SETTINGS_FILE.exists():
+        return defaults
+    try:
+        with SETTINGS_FILE.open("r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict):
+            defaults.update(data)
+    except Exception:
+        pass
+    return defaults
+
+
+def save_settings(data: dict) -> None:
+    tmp = SETTINGS_FILE.with_suffix(".tmp")
+    with tmp.open("w", encoding="utf-8") as fh:
+        json.dump(data, fh, indent=2)
+    tmp.replace(SETTINGS_FILE)
 
 
 def detect_local_ipv4() -> str:
@@ -42,7 +65,6 @@ def detect_local_ipv4() -> str:
     except OSError:
         pass
 
-    # Fallback: inspect non-loopback IPv4 addresses via psutil
     try:
         for iface_addrs in psutil.net_if_addrs().values():
             for addr in iface_addrs:
@@ -55,11 +77,36 @@ def detect_local_ipv4() -> str:
     return "127.0.0.1"
 
 
+def read_host_battery() -> dict:
+    """Read actual device/laptop battery via psutil (no synthetic fallback)."""
+    try:
+        batt = psutil.sensors_battery()
+        if batt is None:
+            return {
+                "battery_available": False,
+                "battery_percent": None,
+                "battery_plugged": None,
+            }
+        return {
+            "battery_available": True,
+            "battery_percent": round(float(batt.percent), 1),
+            "battery_plugged": bool(batt.power_plugged),
+        }
+    except Exception:
+        return {
+            "battery_available": False,
+            "battery_percent": None,
+            "battery_plugged": None,
+        }
+
+
+app_settings = load_settings()
+initial_captures_dir = Path(app_settings.get("capture_dir", str(DEFAULT_CAPTURES_DIR)))
+
 yolo_engine = YoloEngine(model_path=MODEL_PATH, conf_threshold=0.70)
 stream_manager = StreamManager(
     rtmp_url=RTMP_LOCAL_URL,
-    assets_images_dir=FRONTEND_DIR / "assets" / "images",
-    captures_dir=CAPTURES_DIR,
+    captures_dir=initial_captures_dir,
     yolo_engine=yolo_engine,
     auto_conf_threshold=0.75,
     auto_cooldown_sec=3.0,
@@ -78,14 +125,31 @@ app = FastAPI(title="DISLOCATE Local GCS", lifespan=lifespan)
 # Static mounts
 app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "assets")), name="assets")
 app.mount("/js", StaticFiles(directory=str(FRONTEND_DIR / "js")), name="js")
-CAPTURES_DIR.mkdir(parents=True, exist_ok=True)
-app.mount("/captures", StaticFiles(directory=str(CAPTURES_DIR)), name="captures")
 
 
-# HTML page routes
+# Dynamic capture file serving (supports changing capture_dir in Settings at runtime)
+@app.get("/captures/{subpath:path}")
+async def serve_capture_file(subpath: str) -> FileResponse:
+    base = stream_manager.captures_dir.resolve()
+    target = (base / subpath).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError:
+        raise HTTPException(status_code=403, detail="Invalid capture path.")
+    if not target.exists() or not target.is_file():
+        raise HTTPException(status_code=404, detail="Capture file not found.")
+    return FileResponse(str(target))
+
+
+# HTML page routes — default startup tab is Settings (Task 4)
 @app.get("/")
 async def root_redirect() -> RedirectResponse:
-    return RedirectResponse(url="/ai-capture")
+    return RedirectResponse(url="/settings")
+
+
+@app.get("/settings")
+async def page_settings() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "settings" / "index.html"))
 
 
 @app.get("/ai-capture")
@@ -101,11 +165,6 @@ async def page_map() -> FileResponse:
 @app.get("/gallery")
 async def page_gallery() -> FileResponse:
     return FileResponse(str(FRONTEND_DIR / "gallery" / "index.html"))
-
-
-@app.get("/settings")
-async def page_settings() -> FileResponse:
-    return FileResponse(str(FRONTEND_DIR / "settings" / "index.html"))
 
 
 # MJPEG live video stream
@@ -135,43 +194,129 @@ async def api_stream_video(
 async def api_status() -> dict:
     ip = detect_local_ipv4()
     model_info = yolo_engine.get_status()
-    auto_count, pin_count = stream_manager.get_counts()
+    photo_count, pin_count, video_count = stream_manager.get_counts()
+    battery = read_host_battery()
+    gps_connected, drone_gps = stream_manager.get_drone_gps_status()
+
     return {
         "rtmp_live": stream_manager.rtmp_live,
         "fps": stream_manager.fps,
         "stream_elapsed": stream_manager.get_stream_elapsed(),
+        "stream_elapsed_sec": stream_manager.get_stream_elapsed_seconds(),
         "hotspot_ip": ip,
         "rtmp_url": f"rtmp://{ip}:1935/live/drone",
         "recording": stream_manager.is_recording,
-        "auto_capture_count": auto_count,
+        "auto_capture_count": photo_count,
+        "photo_count": photo_count,
+        "video_count": video_count,
         "pin_count": pin_count,
+        "capture_dir": str(stream_manager.captures_dir),
+        "gps_connected": gps_connected,
+        "drone_gps": drone_gps,
+        **battery,
         **model_info,
     }
 
 
 @app.get("/api/system/info")
 async def api_system_info() -> dict:
-    disk = psutil.disk_usage(str(BASE_DIR))
+    captures_root = stream_manager.captures_dir
+    disk = psutil.disk_usage(str(captures_root))
     free_gb = round(disk.free / (1024 ** 3), 1)
-    auto_count, pin_count = stream_manager.get_counts()
+    photo_count, pin_count, video_count = stream_manager.get_counts()
     model_info = yolo_engine.get_status()
+    battery = read_host_battery()
     return {
         **model_info,
+        **battery,
+        "cpu_percent": psutil.cpu_percent(interval=None),
+        "ram_percent": psutil.virtual_memory().percent,
         "free_disk_gb": free_gb,
-        "auto_capture_count": auto_count,
+        "auto_capture_count": photo_count,
+        "photo_count": photo_count,
+        "video_count": video_count,
         "pin_count": pin_count,
-        "capture_folder": "./captures/auto/",
+        "capture_folder": str(captures_root),
     }
 
 
+# Settings management (Task 5)
+class SettingsUpdateRequest(BaseModel):
+    capture_dir: str
+
+
+@app.get("/api/settings")
+async def api_get_settings() -> dict:
+    return {
+        "capture_dir": str(stream_manager.captures_dir),
+        "default_capture_dir": str(DEFAULT_CAPTURES_DIR),
+    }
+
+
+@app.post("/api/settings")
+async def api_update_settings(payload: SettingsUpdateRequest) -> dict:
+    raw_dir = payload.capture_dir.strip()
+    if not raw_dir:
+        raise HTTPException(status_code=400, detail="Capture directory cannot be empty.")
+    try:
+        updated_path = stream_manager.set_captures_dir(Path(raw_dir))
+    except OSError as exc:
+        raise HTTPException(
+            status_code=400, detail=f"Cannot access or create directory: {exc}"
+        )
+
+    app_settings["capture_dir"] = str(updated_path)
+    save_settings(app_settings)
+    return {
+        "status": "saved",
+        "capture_dir": str(updated_path),
+    }
+
+
+# Live Drone GPS Telemetry (Task 8)
+class DroneGpsPayload(BaseModel):
+    lat: float
+    lon: float
+    alt: Optional[float] = None
+    heading: Optional[float] = None
+    speed: Optional[float] = None
+    drone_battery_pct: Optional[float] = None
+
+
+@app.get("/api/telemetry/gps")
+async def api_get_gps() -> dict:
+    connected, gps = stream_manager.get_drone_gps_status()
+    return {"gps_connected": connected, "drone_gps": gps}
+
+
+@app.post("/api/telemetry/gps")
+async def api_post_gps(payload: DroneGpsPayload) -> dict:
+    gps = stream_manager.update_drone_gps(
+        lat=payload.lat,
+        lon=payload.lon,
+        alt=payload.alt,
+        heading=payload.heading,
+        speed=payload.speed,
+        drone_battery_pct=payload.drone_battery_pct,
+    )
+    return {"gps_connected": True, "drone_gps": gps}
+
+
+# Capture Photo & Record Video (Task 5)
 @app.post("/api/capture/photo")
 async def api_capture_photo() -> dict:
-    return stream_manager.capture_manual_photo()
+    result = stream_manager.capture_manual_photo()
+    if result.get("status") == "error":
+        raise HTTPException(status_code=409, detail=result["error"])
+    return result
 
 
 @app.post("/api/capture/record/toggle")
 async def api_toggle_record() -> dict:
-    return stream_manager.toggle_recording()
+    result = stream_manager.toggle_recording()
+    if result.get("status") == "error":
+        raise HTTPException(status_code=409, detail=result["error"])
+    return result
 
 
 @app.get("/api/gallery")
@@ -188,12 +333,12 @@ async def api_gallery(
     }
 
 
+# Manual & Auto Disaster Pins (Task 9)
 class ManualPinRequest(BaseModel):
     pin_class: str
-    lat: Optional[float] = None
-    lon: Optional[float] = None
-    x_pct: Optional[float] = None
-    y_pct: Optional[float] = None
+    lat: float
+    lon: float
+    notes: Optional[str] = None
 
 
 @app.get("/api/detections/pins")
@@ -208,15 +353,24 @@ async def api_create_pin(payload: ManualPinRequest) -> dict:
         pin_class=payload.pin_class,
         lat=payload.lat,
         lon=payload.lon,
-        x_pct=payload.x_pct,
-        y_pct=payload.y_pct,
+        notes=payload.notes,
     )
     return {"pin": pin, "count": len(stream_manager.get_pins())}
 
 
+@app.delete("/api/detections/pins/{pin_id}")
+async def api_delete_pin(pin_id: str) -> dict:
+    removed = stream_manager.delete_pin(pin_id)
+    if not removed:
+        raise HTTPException(status_code=404, detail="Pin not found.")
+    return {"status": "deleted", "id": pin_id, "count": len(stream_manager.get_pins())}
+
+
+# Mission Export (Task 10)
 @app.post("/api/mission/export")
 async def api_export_mission() -> dict:
-    exports_dir = CAPTURES_DIR / "exports"
+    captures_root = stream_manager.captures_dir
+    exports_dir = captures_root / "exports"
     exports_dir.mkdir(parents=True, exist_ok=True)
     stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
     zip_name = f"dislocate_mission_{stamp}.zip"
@@ -224,15 +378,17 @@ async def api_export_mission() -> dict:
 
     pins = stream_manager.get_pins()
     gallery = stream_manager.get_gallery(category="all", sort="newest")
+    photo_count, pin_count, video_count = stream_manager.get_counts()
 
-    csv_buf = io.StringIO()
-    writer = csv.DictWriter(
-        csv_buf,
-        fieldnames=["id", "class", "confidence", "timestamp", "source", "lat", "lon"],
+    # Pins CSV
+    pins_csv_buf = io.StringIO()
+    pins_writer = csv.DictWriter(
+        pins_csv_buf,
+        fieldnames=["id", "class", "confidence", "timestamp", "source", "lat", "lon", "notes"],
     )
-    writer.writeheader()
+    pins_writer.writeheader()
     for p in pins:
-        writer.writerow(
+        pins_writer.writerow(
             {
                 "id": p.get("id", ""),
                 "class": p.get("class", ""),
@@ -241,17 +397,90 @@ async def api_export_mission() -> dict:
                 "source": p.get("source", ""),
                 "lat": p.get("lat", ""),
                 "lon": p.get("lon", ""),
+                "notes": p.get("notes", ""),
             }
         )
 
+    # Pins GeoJSON
+    pins_geojson = {
+        "type": "FeatureCollection",
+        "features": [
+            {
+                "type": "Feature",
+                "geometry": {
+                    "type": "Point",
+                    "coordinates": [p["lon"], p["lat"]],
+                },
+                "properties": {
+                    "id": p.get("id"),
+                    "class": p.get("class"),
+                    "confidence": p.get("confidence"),
+                    "timestamp": p.get("timestamp"),
+                    "source": p.get("source"),
+                    "notes": p.get("notes", ""),
+                },
+            }
+            for p in pins
+            if p.get("lat") is not None and p.get("lon") is not None
+        ],
+    }
+
+    # Photos metadata CSV
+    photos_csv_buf = io.StringIO()
+    photos_writer = csv.DictWriter(
+        photos_csv_buf,
+        fieldnames=[
+            "filename",
+            "source",
+            "class",
+            "confidence",
+            "timestamp",
+            "lat",
+            "lon",
+            "bbox",
+        ],
+    )
+    photos_writer.writeheader()
+    for item in gallery:
+        photos_writer.writerow(
+            {
+                "filename": item.get("filename", ""),
+                "source": item.get("source", ""),
+                "class": item.get("class", ""),
+                "confidence": item.get("confidence", ""),
+                "timestamp": item.get("timestamp", ""),
+                "lat": item.get("lat", ""),
+                "lon": item.get("lon", ""),
+                "bbox": json.dumps(item.get("bbox")) if item.get("bbox") else "",
+            }
+        )
+
+    # Mission summary stats
+    pin_counts_by_class = dict(Counter(p.get("class", "Unknown") for p in pins))
+    photo_counts_by_class = dict(Counter(g.get("class", "Unknown") for g in gallery))
+    mission_stats = {
+        "exported_at": datetime.now().isoformat(timespec="seconds"),
+        "capture_directory": str(captures_root),
+        "total_stream_seconds": stream_manager.get_total_stream_seconds(),
+        "photo_count": photo_count,
+        "video_count": video_count,
+        "pin_count": pin_count,
+        "pins_by_class": pin_counts_by_class,
+        "photos_by_class": photo_counts_by_class,
+        "ai_model": yolo_engine.get_status(),
+    }
+
     captured_files = 0
     with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("mission_stats.json", json.dumps(mission_stats, indent=2))
         zf.writestr("pins.json", json.dumps(pins, indent=2))
-        zf.writestr("pins.csv", csv_buf.getvalue())
-        zf.writestr("gallery_index.json", json.dumps(gallery, indent=2))
+        zf.writestr("pins.geojson", json.dumps(pins_geojson, indent=2))
+        zf.writestr("pins.csv", pins_csv_buf.getvalue())
+        zf.writestr("photos_metadata.json", json.dumps(gallery, indent=2))
+        zf.writestr("photos_metadata.csv", photos_csv_buf.getvalue())
 
         for sub in ("auto", "manual", "videos"):
-            folder = CAPTURES_DIR / sub
+            folder = captures_root / sub
             if folder.exists():
                 for file_path in folder.iterdir():
                     if file_path.is_file():
@@ -262,15 +491,23 @@ async def api_export_mission() -> dict:
         "status": "exported",
         "filename": zip_name,
         "url": f"/captures/exports/{zip_name}",
-        "relative_path": f"./captures/exports/{zip_name}",
+        "saved_path": str(zip_path),
         "frame_count": len(gallery),
+        "video_count": video_count,
         "pin_count": len(pins),
         "file_count": captured_files,
+        "stats": mission_stats,
     }
 
 
+# Purge Captures with Confirmation Guard (Task 11)
 @app.delete("/api/mission/purge")
-async def api_purge_mission() -> dict:
+async def api_purge_mission(confirm: bool = Query(default=False)) -> dict:
+    if not confirm:
+        raise HTTPException(
+            status_code=400,
+            detail="Purge requires explicit confirmation (?confirm=true).",
+        )
     result = stream_manager.purge_captures()
     return {
         "status": "purged",

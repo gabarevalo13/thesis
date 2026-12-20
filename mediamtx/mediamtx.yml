@@ -4,6 +4,10 @@
 logLevel: info
 logDestinations: [stdout]
 
+# Control API (local only, for stream status inspection)
+api: yes
+apiAddress: 127.0.0.1:9997
+
 # RTSP server (enabled)
 rtsp: yes
 rtspAddress: :8554

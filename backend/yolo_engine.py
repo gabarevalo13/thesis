@@ -10,23 +10,43 @@ import numpy as np
 
 # UI token color mapping (hex and OpenCV BGR)
 CLASS_STYLE_MAP: dict[str, dict[str, Any]] = {
-    "collapsed": {
-        "label": "Collapsed",
+    "damaged house": {
+        "label": "Damaged House",
         "hex": "#EF4444",
         "bgr": (68, 68, 239),
     },
+    "damaged_house": {
+        "label": "Damaged House",
+        "hex": "#EF4444",
+        "bgr": (68, 68, 239),
+    },
+    "damaged houses": {
+        "label": "Damaged House",
+        "hex": "#EF4444",
+        "bgr": (68, 68, 239),
+    },
+    "collapsed": {
+        "label": "Damaged House",
+        "hex": "#EF4444",
+        "bgr": (68, 68, 239),
+    },
+    "flood": {
+        "label": "Flood",
+        "hex": "#0EA5E9",
+        "bgr": (233, 165, 14),
+    },
     "flooded area": {
-        "label": "Flooded Area",
+        "label": "Flood",
         "hex": "#0EA5E9",
         "bgr": (233, 165, 14),
     },
     "flooded_area": {
-        "label": "Flooded Area",
+        "label": "Flood",
         "hex": "#0EA5E9",
         "bgr": (233, 165, 14),
     },
     "flooded": {
-        "label": "Flooded Area",
+        "label": "Flood",
         "hex": "#0EA5E9",
         "bgr": (233, 165, 14),
     },
@@ -67,7 +87,7 @@ def normalize_class_style(raw_name: str) -> dict[str, Any]:
 
 
 class YoloEngine:
-    """Wraps Ultralytics YOLO with CUDA auto-detection and Demo Mode fallback."""
+    """Wraps Ultralytics YOLO with CUDA auto-detection and no-model pass-through."""
 
     def __init__(self, model_path: Path, conf_threshold: float = 0.70) -> None:
         self.model_path = Path(model_path)
@@ -78,7 +98,7 @@ class YoloEngine:
         self.device: str | int = "cpu"
         self.use_half = False
         self.device_label = "CPU"
-        self.mode_status = "Model missing — Demo Mode"
+        self.mode_status = "No AI Model Loaded — Pass-Through Mode"
         self._model = None
 
         self._detect_device()
@@ -104,8 +124,9 @@ class YoloEngine:
 
     def _load_model(self) -> None:
         if not self.model_path.exists():
+            self._model = None
             self.model_loaded = False
-            self.mode_status = "Model missing — Demo Mode"
+            self.mode_status = "No AI Model Loaded — Pass-Through Mode"
             return
 
         try:
@@ -117,10 +138,12 @@ class YoloEngine:
         except Exception as exc:
             self._model = None
             self.model_loaded = False
-            self.mode_status = f"Model load error — Demo Mode ({exc.__class__.__name__})"
+            self.mode_status = (
+                f"AI Model Load Error — Pass-Through Mode ({exc.__class__.__name__})"
+            )
 
     def infer(self, frame: np.ndarray) -> list[dict[str, Any]]:
-        """Run inference on a BGR frame and return structured detections."""
+        """Run inference on a BGR frame. Returns [] when no AI model is loaded."""
         if not self.model_loaded or self._model is None or frame is None:
             return []
 
@@ -178,7 +201,7 @@ class YoloEngine:
         for det in detections:
             x1, y1, x2, y2 = det["bbox"]
             color = det.get("color_bgr", DEFAULT_STYLE["bgr"])
-            label_text = f"{det['raw_class']} {det['confidence']:.2f}"
+            label_text = f"{det['class']} {det['confidence']:.2f}"
 
             cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
             (tw, th), baseline = cv2.getTextSize(

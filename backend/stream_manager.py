@@ -1,4 +1,4 @@
-"""Background RTMP stream reader, standby fallback, capture, and pin persistence."""
+"""Background RTMP stream reader, capture/recording manager, telemetry, and pin persistence."""
 
 from __future__ import annotations
 
@@ -14,22 +14,59 @@ import numpy as np
 
 from yolo_engine import YoloEngine
 
+GPS_STALE_TIMEOUT_SEC = 10.0
+
 
 class StreamManager:
-    """Manages RTMP ingestion, YOLO inference, auto/manual captures, and pins."""
+    """Manages RTMP ingestion, YOLO inference, captures, GPS telemetry, and pins."""
 
     def __init__(
         self,
         rtmp_url: str,
-        assets_images_dir: Path,
         captures_dir: Path,
         yolo_engine: YoloEngine,
         auto_conf_threshold: float = 0.75,
         auto_cooldown_sec: float = 3.0,
     ) -> None:
         self.rtmp_url = rtmp_url
-        self.assets_images_dir = Path(assets_images_dir)
-        self.captures_dir = Path(captures_dir)
+        self.yolo = yolo_engine
+        self.auto_conf_threshold = auto_conf_threshold
+        self.auto_cooldown_sec = auto_cooldown_sec
+
+        self._lock = threading.Lock()
+        self._stop_event = threading.Event()
+
+        # Configure capture directories & persisted files
+        self._configure_dirs_locked(Path(captures_dir))
+
+        # Single-frame buffers to prevent RTMP lag buildup
+        self._raw_frame: np.ndarray | None = None
+        self._annotated_frame: np.ndarray | None = None
+        self._latest_detections: list[dict[str, Any]] = []
+
+        # Live RTMP stream metrics (strictly tied to real connection)
+        self.rtmp_live = False
+        self.fps = 0.0
+        self._stream_start_ts: float | None = None
+        self._total_stream_seconds = 0.0
+
+        # Live drone GPS telemetry (None until real telemetry is received)
+        self._drone_gps: dict[str, Any] | None = None
+        self._drone_gps_ts: float | None = None
+
+        # Recording state
+        self.is_recording = False
+        self._video_writer: cv2.VideoWriter | None = None
+        self._current_video_file: str | None = None
+
+        # Cooldowns
+        self._last_auto_capture_ts: dict[str, float] = {}
+
+        self._reader_thread: threading.Thread | None = None
+        self._proc_thread: threading.Thread | None = None
+
+    def _configure_dirs_locked(self, captures_dir: Path) -> None:
+        self.captures_dir = captures_dir.resolve()
         self.auto_dir = self.captures_dir / "auto"
         self.manual_dir = self.captures_dir / "manual"
         self.videos_dir = self.captures_dir / "videos"
@@ -46,41 +83,17 @@ class StreamManager:
         ):
             d.mkdir(parents=True, exist_ok=True)
 
-        self.yolo = yolo_engine
-        self.auto_conf_threshold = auto_conf_threshold
-        self.auto_cooldown_sec = auto_cooldown_sec
-
-        self._lock = threading.Lock()
-        self._stop_event = threading.Event()
-
-        # Single-frame buffers to prevent RTMP lag buildup
-        self._raw_frame: np.ndarray | None = None
-        self._annotated_frame: np.ndarray | None = None
-        self._latest_detections: list[dict[str, Any]] = []
-
-        # Stream metrics
-        self.rtmp_live = False
-        self.fps = 0.0
-        self._stream_start_ts: float | None = None
-        self._app_start_ts = time.time()
-
-        # Recording state
-        self.is_recording = False
-        self._video_writer: cv2.VideoWriter | None = None
-        self._current_video_file: str | None = None
-
-        # Cooldowns & persisted metadata
-        self._last_auto_capture_ts: dict[str, float] = {}
         self._index_items: list[dict[str, Any]] = self._load_json(self.index_path, [])
         self._pins: list[dict[str, Any]] = self._load_json(self.pins_path, [])
 
-        # Standby preview frames
-        self._standby_frames = self._load_standby_frames()
-        self._standby_idx = 0
-        self._standby_switch_ts = time.time()
-
-        self._reader_thread: threading.Thread | None = None
-        self._proc_thread: threading.Thread | None = None
+    def set_captures_dir(self, new_dir: Path) -> Path:
+        """Update the active capture directory from Settings at runtime."""
+        resolved = Path(new_dir).expanduser().resolve()
+        with self._lock:
+            if self.is_recording:
+                self._stop_recording_locked()
+            self._configure_dirs_locked(resolved)
+        return resolved
 
     @staticmethod
     def _load_json(path: Path, default: Any) -> Any:
@@ -100,41 +113,36 @@ class StreamManager:
             json.dump(data, fh, indent=2)
         tmp_path.replace(path)
 
-    def _load_standby_frames(self) -> list[np.ndarray]:
-        frames: list[np.ndarray] = []
-        for name in ("image_1.png", "image_2.png", "image_3.png"):
-            img_path = self.assets_images_dir / name
-            if img_path.exists():
-                img = cv2.imread(str(img_path))
-                if img is not None:
-                    frames.append(cv2.resize(img, (1280, 720)))
-        if not frames:
-            blank = np.zeros((720, 1280, 3), dtype=np.uint8)
-            blank[:] = (32, 18, 11)  # #0B1220 in BGR
-            frames.append(blank)
-        return frames
+    @staticmethod
+    def _render_no_signal_frame() -> np.ndarray:
+        """Clean offline status frame (no synthetic imagery)."""
+        frame = np.zeros((720, 1280, 3), dtype=np.uint8)
+        frame[:] = (23, 15, 11)  # Deep slate BGR
 
-    def _render_standby_frame(self) -> np.ndarray:
-        now = time.time()
-        if now - self._standby_switch_ts >= 4.0:
-            self._standby_idx = (self._standby_idx + 1) % len(self._standby_frames)
-            self._standby_switch_ts = now
+        title = "NO DJI RTMP STREAM CONNECTED"
+        subtitle = "Start DJI RTMP broadcast to rtmp://<LAPTOP_IP>:1935/live/drone"
 
-        frame = self._standby_frames[self._standby_idx].copy()
-        h, w = frame.shape[:2]
+        (tw, th), _ = cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, 1.05, 2)
+        (sw, sh), _ = cv2.getTextSize(subtitle, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 1)
 
-        # Subtle dark banner for standby status
-        overlay = frame.copy()
-        cv2.rectangle(overlay, (0, 0), (w, 54), (15, 23, 42), -1)
-        cv2.addWeighted(overlay, 0.72, frame, 0.28, 0, frame)
         cv2.putText(
             frame,
-            "WAITING FOR DJI RTMP  |  rtmp://<LAPTOP_IP>:1935/live/drone",
-            (20, 34),
+            title,
+            ((1280 - tw) // 2, 345),
             cv2.FONT_HERSHEY_SIMPLEX,
-            0.72,
-            (233, 165, 14),
+            1.05,
+            (148, 163, 184),
             2,
+            cv2.LINE_AA,
+        )
+        cv2.putText(
+            frame,
+            subtitle,
+            ((1280 - sw) // 2, 390),
+            cv2.FONT_HERSHEY_SIMPLEX,
+            0.62,
+            (100, 116, 139),
+            1,
             cv2.LINE_AA,
         )
         return frame
@@ -157,36 +165,50 @@ class StreamManager:
         """Stop background threads and close any active video writer."""
         self._stop_event.set()
         with self._lock:
+            self._finalize_stream_session_locked()
+            self._stop_recording_locked()
+
+    def _finalize_stream_session_locked(self) -> None:
+        if self._stream_start_ts is not None:
+            self._total_stream_seconds += max(0.0, time.time() - self._stream_start_ts)
+            self._stream_start_ts = None
+        self.rtmp_live = False
+        self.fps = 0.0
+        self._raw_frame = None
+        self._annotated_frame = None
+        self._latest_detections = []
+        if self.is_recording:
             self._stop_recording_locked()
 
     def _rtmp_reader_loop(self) -> None:
-        """Continuously read RTMP frames into a single-slot buffer."""
+        """Continuously read live RTMP frames into a single-slot buffer."""
         while not self._stop_event.is_set():
             cap = cv2.VideoCapture(self.rtmp_url, cv2.CAP_FFMPEG)
             if not cap.isOpened():
                 cap.release()
                 with self._lock:
-                    self.rtmp_live = False
-                    self.fps = 0.0
-                    self._stream_start_ts = None
-                    self._raw_frame = self._render_standby_frame()
+                    self._finalize_stream_session_locked()
                 self._stop_event.wait(1.0)
                 continue
 
-            with self._lock:
-                self.rtmp_live = True
-                if self._stream_start_ts is None:
-                    self._stream_start_ts = time.time()
-
             frame_counter = 0
             fps_window_start = time.time()
+            connected = False
 
             while not self._stop_event.is_set():
                 ok, frame = cap.read()
                 if not ok or frame is None:
                     break
-                frame_counter += 1
+
                 now = time.time()
+                if not connected:
+                    connected = True
+                    fps_window_start = now
+                    with self._lock:
+                        self.rtmp_live = True
+                        self._stream_start_ts = now
+
+                frame_counter += 1
                 elapsed = now - fps_window_start
                 if elapsed >= 1.0:
                     measured_fps = round(frame_counter / elapsed, 1)
@@ -202,36 +224,83 @@ class StreamManager:
 
             cap.release()
             with self._lock:
-                self.rtmp_live = False
-                self.fps = 0.0
-                self._stream_start_ts = None
+                self._finalize_stream_session_locked()
             self._stop_event.wait(1.0)
 
     def _processing_loop(self) -> None:
-        """Run YOLO inference, auto-capture cooldowns, and video recording."""
+        """Run YOLO inference (if loaded), auto-capture cooldowns, and video recording."""
         while not self._stop_event.is_set():
             with self._lock:
-                if self._raw_frame is None:
-                    self._raw_frame = self._render_standby_frame()
-                raw = self._raw_frame.copy()
                 live = self.rtmp_live
+                raw = self._raw_frame.copy() if (live and self._raw_frame is not None) else None
 
-            detections = self.yolo.infer(raw) if live else []
+            if not live or raw is None:
+                self._stop_event.wait(0.1)
+                continue
+
+            detections = self.yolo.infer(raw) if self.yolo.model_loaded else []
             annotated = (
                 self.yolo.draw_detections(raw, detections) if detections else raw.copy()
             )
 
             with self._lock:
+                if not self.rtmp_live:
+                    continue
                 self._latest_detections = detections
                 self._annotated_frame = annotated
 
-                if live and detections:
+                if detections:
                     self._handle_auto_capture_locked(annotated, detections)
 
                 if self.is_recording and self._video_writer is not None:
                     self._video_writer.write(annotated)
 
             self._stop_event.wait(0.033)  # ~30 Hz max processing cadence
+
+    def update_drone_gps(
+        self,
+        lat: float,
+        lon: float,
+        alt: float | None = None,
+        heading: float | None = None,
+        speed: float | None = None,
+        drone_battery_pct: float | None = None,
+    ) -> dict[str, Any]:
+        """Store real incoming drone GPS telemetry."""
+        now = time.time()
+        payload = {
+            "lat": round(float(lat), 7),
+            "lon": round(float(lon), 7),
+            "alt": round(float(alt), 2) if alt is not None else None,
+            "heading": round(float(heading), 1) if heading is not None else None,
+            "speed": round(float(speed), 2) if speed is not None else None,
+            "drone_battery_pct": (
+                round(float(drone_battery_pct), 1)
+                if drone_battery_pct is not None
+                else None
+            ),
+            "updated_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        with self._lock:
+            self._drone_gps = payload
+            self._drone_gps_ts = now
+        return payload
+
+    def get_drone_gps_status(self) -> tuple[bool, dict[str, Any] | None]:
+        """Return (gps_connected, gps_payload). Returns (False, None) if stale or absent."""
+        with self._lock:
+            if self._drone_gps is None or self._drone_gps_ts is None:
+                return False, None
+            if (time.time() - self._drone_gps_ts) > GPS_STALE_TIMEOUT_SEC:
+                return False, None
+            return True, dict(self._drone_gps)
+
+    def _current_gps_locked(self) -> dict[str, Any] | None:
+        if self._drone_gps is None or self._drone_gps_ts is None:
+            return None
+        if (time.time() - self._drone_gps_ts) > GPS_STALE_TIMEOUT_SEC:
+            return None
+        return dict(self._drone_gps)
 
     def _next_auto_filename_locked(self) -> str:
         existing = [item.get("filename", "") for item in self._index_items]
@@ -249,7 +318,6 @@ class StreamManager:
         self, annotated_frame: np.ndarray, detections: list[dict[str, Any]]
     ) -> None:
         now = time.time()
-        # Pick highest-confidence detection per class meeting auto_conf_threshold
         best_by_class: dict[str, dict[str, Any]] = {}
         for det in detections:
             if det["confidence"] < self.auto_conf_threshold:
@@ -260,6 +328,8 @@ class StreamManager:
                 or det["confidence"] > best_by_class[cls_name]["confidence"]
             ):
                 best_by_class[cls_name] = det
+
+        gps = self._current_gps_locked()
 
         for cls_name, det in best_by_class.items():
             last_ts = self._last_auto_capture_ts.get(cls_name, 0.0)
@@ -282,35 +352,45 @@ class StreamManager:
                 "confidence": det["confidence"],
                 "timestamp": ts_iso,
                 "time_label": time_label,
+                "bbox": det["bbox"],
                 "bbox_norm": det["bbox_norm"],
+                "detections": detections,
+                "lat": gps["lat"] if gps else None,
+                "lon": gps["lon"] if gps else None,
                 "source": "auto",
             }
+            self._save_json(out_path.with_suffix(".json"), record)
             self._index_items.insert(0, record)
             self._save_json(self.index_path, self._index_items)
 
-            # Append corresponding detection pin
-            pin_idx = len(self._pins) + 1
-            pin = {
-                "id": f"pin_{int(now * 1000)}_{pin_idx}",
-                "class": cls_name,
-                "confidence": det["confidence"],
-                "timestamp": ts_iso,
-                "source": "auto",
-                "lat": round(14.5995 + ((pin_idx % 9) - 4) * 0.00035, 6),
-                "lon": round(120.9842 + ((pin_idx % 7) - 3) * 0.00035, 6),
-                "x_pct": 18 + ((pin_idx * 13) % 64),
-                "y_pct": 22 + ((pin_idx * 17) % 56),
-            }
-            self._pins.append(pin)
-            self._save_json(self.pins_path, self._pins)
+            # Only auto-pin on map if real drone GPS is available
+            if gps is not None:
+                pin_idx = len(self._pins) + 1
+                pin = {
+                    "id": f"pin_{int(now * 1000)}_{pin_idx}",
+                    "class": cls_name,
+                    "confidence": det["confidence"],
+                    "timestamp": ts_iso,
+                    "source": "auto",
+                    "lat": gps["lat"],
+                    "lon": gps["lon"],
+                    "photo": filename,
+                }
+                self._pins.append(pin)
+                self._save_json(self.pins_path, self._pins)
 
     def get_jpeg_frame(self, boxes: bool = True, scale: float = 1.0) -> bytes:
-        """Return JPEG-encoded latest frame (with or without boxes)."""
+        """Return JPEG-encoded latest live frame or offline status frame."""
         with self._lock:
-            frame = self._annotated_frame if boxes else self._raw_frame
-            if frame is None:
-                frame = self._render_standby_frame()
-            out = frame.copy()
+            if not self.rtmp_live or self._raw_frame is None:
+                out = self._render_no_signal_frame()
+            else:
+                frame = (
+                    self._annotated_frame
+                    if (boxes and self._annotated_frame is not None)
+                    else self._raw_frame
+                )
+                out = frame.copy()
 
         if scale != 1.0 and 0.2 <= scale <= 1.0:
             new_w = max(160, int(out.shape[1] * scale))
@@ -321,38 +401,84 @@ class StreamManager:
         return buf.tobytes() if ok else b""
 
     def capture_manual_photo(self) -> dict[str, Any]:
-        """Save current annotated frame to captures/manual/."""
+        """Save current live frame (with boxes if AI active) and metadata sidecar."""
         with self._lock:
-            frame = self._annotated_frame if self._annotated_frame is not None else self._raw_frame
-            if frame is None:
-                frame = self._render_standby_frame()
-            snap = frame.copy()
+            if not self.rtmp_live or self._raw_frame is None:
+                return {
+                    "status": "error",
+                    "error": "No live DJI RTMP stream connected.",
+                }
 
-        stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        filename = f"MANUAL_{stamp}.jpg"
-        out_path = self.manual_dir / filename
-        cv2.imwrite(str(out_path), snap)
-        return {
-            "status": "saved",
-            "filename": filename,
-            "url": f"/captures/manual/{filename}",
-            "auto_count": len(self._index_items),
-        }
+            frame = (
+                self._annotated_frame
+                if self._annotated_frame is not None
+                else self._raw_frame
+            )
+            snap = frame.copy()
+            detections = list(self._latest_detections)
+            gps = self._current_gps_locked()
+
+            stamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")[:-3]
+            filename = f"MANUAL_{stamp}.jpg"
+            out_path = self.manual_dir / filename
+            cv2.imwrite(str(out_path), snap)
+
+            ts_iso = datetime.now().isoformat(timespec="seconds")
+            time_label = datetime.now().strftime("%H:%M:%S")
+            top_det = max(detections, key=lambda d: d["confidence"]) if detections else None
+
+            record = {
+                "filename": filename,
+                "url": f"/captures/manual/{filename}",
+                "class": top_det["class"] if top_det else "Manual Capture",
+                "raw_class": top_det["raw_class"] if top_det else "manual",
+                "confidence": top_det["confidence"] if top_det else None,
+                "timestamp": ts_iso,
+                "time_label": time_label,
+                "bbox": top_det["bbox"] if top_det else None,
+                "bbox_norm": top_det["bbox_norm"] if top_det else None,
+                "detections": detections,
+                "lat": gps["lat"] if gps else None,
+                "lon": gps["lon"] if gps else None,
+                "source": "manual",
+                "model_loaded": self.yolo.model_loaded,
+            }
+            self._save_json(out_path.with_suffix(".json"), record)
+            self._index_items.insert(0, record)
+            self._save_json(self.index_path, self._index_items)
+
+            return {
+                "status": "saved",
+                "filename": filename,
+                "saved_path": str(out_path),
+                "url": f"/captures/manual/{filename}",
+                "capture_count": len(self._index_items),
+            }
 
     def toggle_recording(self) -> dict[str, Any]:
-        """Toggle MP4 video recording to captures/videos/."""
+        """Toggle MP4 video recording to the configured videos directory."""
         with self._lock:
             if self.is_recording:
                 stopped_file = self._current_video_file
                 self._stop_recording_locked()
                 return {
+                    "status": "stopped",
                     "recording": False,
                     "filename": stopped_file,
                 }
 
-            frame = self._annotated_frame if self._annotated_frame is not None else self._raw_frame
-            if frame is None:
-                frame = self._render_standby_frame()
+            if not self.rtmp_live or self._raw_frame is None:
+                return {
+                    "status": "error",
+                    "recording": False,
+                    "error": "No live DJI RTMP stream connected.",
+                }
+
+            frame = (
+                self._annotated_frame
+                if self._annotated_frame is not None
+                else self._raw_frame
+            )
             h, w = frame.shape[:2]
             stamp = datetime.now().strftime("%Y%m%d_%H%M%S")
             filename = f"DISLOCATE_{stamp}.mp4"
@@ -363,8 +489,10 @@ class StreamManager:
             self._current_video_file = filename
             self.is_recording = True
             return {
+                "status": "recording",
                 "recording": True,
                 "filename": filename,
+                "saved_path": str(out_path),
                 "url": f"/captures/videos/{filename}",
             }
 
@@ -375,15 +503,36 @@ class StreamManager:
         self.is_recording = False
         self._current_video_file = None
 
-    def get_stream_elapsed(self) -> str:
-        """Return MM:SS elapsed time for live RTMP or standby session."""
-        ref = self._stream_start_ts if self._stream_start_ts is not None else self._app_start_ts
-        secs = max(0, int(time.time() - ref))
-        mins, rem = divmod(secs, 60)
-        return f"{mins}:{rem:02d}"
+    def get_stream_elapsed_seconds(self) -> int:
+        """Return active DJI RTMP connection duration in seconds (0 when offline)."""
+        with self._lock:
+            if not self.rtmp_live or self._stream_start_ts is None:
+                return 0
+            return max(0, int(time.time() - self._stream_start_ts))
 
-    def get_gallery(self, category: str = "all", sort: str = "newest") -> list[dict[str, Any]]:
-        """Return filtered and sorted auto-capture items."""
+    def get_total_stream_seconds(self) -> int:
+        """Return cumulative RTMP connection seconds across the session."""
+        with self._lock:
+            active = (
+                max(0.0, time.time() - self._stream_start_ts)
+                if (self.rtmp_live and self._stream_start_ts is not None)
+                else 0.0
+            )
+            return int(self._total_stream_seconds + active)
+
+    def get_stream_elapsed(self) -> str:
+        """Return MM:SS (or HH:MM:SS) matching active DJI RTMP connection duration."""
+        secs = self.get_stream_elapsed_seconds()
+        hours, rem = divmod(secs, 3600)
+        mins, sec = divmod(rem, 60)
+        if hours > 0:
+            return f"{hours}:{mins:02d}:{sec:02d}"
+        return f"{mins:02d}:{sec:02d}"
+
+    def get_gallery(
+        self, category: str = "all", sort: str = "newest"
+    ) -> list[dict[str, Any]]:
+        """Return filtered and sorted captured photos."""
         with self._lock:
             items = list(self._index_items)
 
@@ -392,7 +541,9 @@ class StreamManager:
             items = [i for i in items if i.get("class", "").lower() == cat_norm]
 
         if sort == "confidence":
-            items.sort(key=lambda x: float(x.get("confidence", 0.0)), reverse=True)
+            items.sort(
+                key=lambda x: float(x.get("confidence") or 0.0), reverse=True
+            )
         else:
             items.sort(key=lambda x: str(x.get("timestamp", "")), reverse=True)
         return items
@@ -404,41 +555,62 @@ class StreamManager:
     def add_manual_pin(
         self,
         pin_class: str,
-        lat: float | None = None,
-        lon: float | None = None,
-        x_pct: float | None = None,
-        y_pct: float | None = None,
+        lat: float,
+        lon: float,
+        notes: str | None = None,
     ) -> dict[str, Any]:
+        """Add a manual disaster pin at real map coordinates."""
         with self._lock:
             idx = len(self._pins) + 1
             ts_iso = datetime.now().isoformat(timespec="seconds")
             pin = {
                 "id": f"manual_{int(time.time() * 1000)}_{idx}",
-                "class": pin_class,
+                "class": pin_class.strip(),
                 "confidence": 1.0,
                 "timestamp": ts_iso,
                 "source": "manual",
-                "lat": round(lat if lat is not None else 14.5995 + ((idx % 7) - 3) * 0.0003, 6),
-                "lon": round(lon if lon is not None else 120.9842 + ((idx % 5) - 2) * 0.0003, 6),
-                "x_pct": x_pct if x_pct is not None else 42 + ((idx * 7) % 24),
-                "y_pct": y_pct if y_pct is not None else 36 + ((idx * 9) % 24),
+                "lat": round(float(lat), 7),
+                "lon": round(float(lon), 7),
+                "notes": (notes or "").strip(),
             }
             self._pins.append(pin)
             self._save_json(self.pins_path, self._pins)
             return pin
 
-    def get_counts(self) -> tuple[int, int]:
+    def delete_pin(self, pin_id: str) -> bool:
         with self._lock:
-            return len(self._index_items), len(self._pins)
+            before = len(self._pins)
+            self._pins = [p for p in self._pins if p.get("id") != pin_id]
+            if len(self._pins) < before:
+                self._save_json(self.pins_path, self._pins)
+                return True
+            return False
+
+    def get_counts(self) -> tuple[int, int, int]:
+        """Return (photo_count, pin_count, video_count)."""
+        with self._lock:
+            photo_count = len(self._index_items)
+            pin_count = len(self._pins)
+            video_count = (
+                sum(1 for f in self.videos_dir.iterdir() if f.is_file())
+                if self.videos_dir.exists()
+                else 0
+            )
+            return photo_count, pin_count, video_count
 
     def purge_captures(self) -> dict[str, int]:
-        """Delete temporary captures, videos, index.json, and pins.json (RA 10173)."""
+        """Delete all captured photos, videos, exports, metadata, and pins."""
         deleted_files = 0
         with self._lock:
             if self.is_recording:
                 self._stop_recording_locked()
 
-            for folder in (self.auto_dir, self.manual_dir, self.videos_dir):
+            for folder in (
+                self.auto_dir,
+                self.manual_dir,
+                self.videos_dir,
+                self.exports_dir,
+            ):
                 if folder.exists():
                     for item in folder.iterdir():
                         if item.is_file():

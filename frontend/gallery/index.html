@@ -1,521 +1,168 @@
-﻿<!DOCTYPE html><html lang="en"><head>
+﻿<!DOCTYPE html>
+<html lang="en" class="h-full w-full overflow-hidden">
+<head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>DISLOCATE — Auto-Captured Gallery</title>
+  <title>DISLOCATE — Captured Gallery</title>
   <script src="https://cdn.tailwindcss.com?plugins=forms,container-queries"></script>
-  <script id="tailwind-config">/** @type {import('tailwindcss').Config} */
-globalThis.tailwind = globalThis.tailwind || {};
-globalThis.tailwind.config = {
-  darkMode: 'class',
-  theme: {
-    extend: {
-      colors: {
-        'collapsed': '#EF4444',
-        'collapsed-container': '#7F1D1D',
-        'flooded': '#0EA5E9',
-        'flooded-container': '#0C4A6E',
-        'landslide': '#F59E0B',
-        'landslide-container': '#78350F',
-        'live': '#047857',
-        'live-container': '#ECFDF5',
-        'tactical-map': '#0B1220',
-        'tactical-map-surface': '#131D31',
-        'tactical-map-border': '#1E2D45',
-        'on-tactical-map': '#E2E8F0',
-        'on-tactical-map-muted': '#94A3B8',
-        'light-primary': '#0F172A',
-        'light-on-primary': '#FFFFFF',
-        'light-primary-container': '#131B2E',
-        'light-on-primary-container': '#DAE2FD',
-        'light-secondary': '#006398',
-        'light-on-secondary': '#FFFFFF',
-        'light-secondary-container': '#E7F2FF',
-        'light-on-secondary-container': '#00476E',
-        'light-tertiary': '#3F465C',
-        'light-on-tertiary': '#FFFFFF',
-        'light-tertiary-container': '#EEF0FF',
-        'light-on-tertiary-container': '#131B2E',
-        'light-error': '#BA1A1A',
-        'light-on-error': '#FFFFFF',
-        'light-error-container': '#FFDAD6',
-        'light-on-error-container': '#93000A',
-        'light-background': '#F4F6FA',
-        'light-on-background': '#0D1C2E',
-        'light-surface': '#F4F6FA',
-        'light-surface-dim': '#DCE9FF',
-        'light-surface-bright': '#FFFFFF',
-        'light-surface-container-lowest': '#FFFFFF',
-        'light-surface-container-low': '#EFF4FF',
-        'light-surface-container': '#E6EEFF',
-        'light-surface-container-high': '#DCE9FF',
-        'light-surface-container-highest': '#D5E3FC',
-        'light-on-surface': '#0D1C2E',
-        'light-surface-variant': '#E2E2E9',
-        'light-on-surface-variant': '#45464D',
-        'light-outline': '#76777D',
-        'light-outline-variant': '#CBD5E1',
-        'light-inverse-surface': '#0F172A',
-        'light-inverse-on-surface': '#F8FAFC',
-        'light-inverse-primary': '#BEC6E0',
-        'light-shadow': '#000000',
-        'light-scrim': '#000000',
-        'dark-primary': '#BEC6E0',
-        'dark-on-primary': '#283044',
-        'dark-primary-container': '#0F172A',
-        'dark-on-primary-container': '#DAE2FD',
-        'dark-secondary': '#93CCFF',
-        'dark-on-secondary': '#003351',
-        'dark-secondary-container': '#004B73',
-        'dark-on-secondary-container': '#CCE5FF',
-        'dark-tertiary': '#DEC29A',
-        'dark-on-tertiary': '#3E2D11',
-        'dark-tertiary-container': '#231500',
-        'dark-on-tertiary-container': '#FCDEB5',
-        'dark-error': '#FFB4AB',
-        'dark-on-error': '#690005',
-        'dark-error-container': '#93000A',
-        'dark-on-error-container': '#FFDAD6',
-        'dark-background': '#051425',
-        'dark-on-background': '#D5E3FC',
-        'dark-surface': '#051425',
-        'dark-surface-dim': '#051425',
-        'dark-surface-bright': '#2C3A4D',
-        'dark-surface-container-lowest': '#010F20',
-        'dark-surface-container-low': '#0D1C2E',
-        'dark-surface-container': '#122032',
-        'dark-surface-container-high': '#1D2B3D',
-        'dark-surface-container-highest': '#283648',
-        'dark-on-surface': '#D5E3FC',
-        'dark-surface-variant': '#45464D',
-        'dark-on-surface-variant': '#C6C6CD',
-        'dark-outline': '#909097',
-        'dark-outline-variant': '#45464D',
-        'dark-inverse-surface': '#D5E3FC',
-        'dark-inverse-on-surface': '#233144',
-        'dark-inverse-primary': '#565E74',
-        'dark-shadow': '#000000',
-        'dark-scrim': '#000000',
-      },
-      borderRadius: {
-        'sm': '6px',
-        'DEFAULT': '8px',
-        'md': '12px',
-        'lg': '16px',
-        'xl': '20px',
-        'full': '9999px',
-      },
-      spacing: {
-        'gutter-xs': '4px',
-        'gutter-sm': '8px',
-        'gutter-md': '12px',
-        'gutter-lg': '16px',
-        'gutter-xl': '20px',
-        'section': '24px',
-        'page-margin': '12px',
-      },
-      fontFamily: {
-        'display': ['"Alatsi"', 'sans-serif'],
-        'headline': ['"Alatsi"', 'sans-serif'],
-        'title': ['"Instrument Sans"', 'sans-serif'],
-        'body': ['"Instrument Sans"', 'sans-serif'],
-        'label': ['"Instrument Sans"', 'sans-serif'],
-        'mono': ['"Red Hat Mono"', 'monospace'],
-      },
-      fontSize: {
-        'display-md': ['32px', { lineHeight: '36px', letterSpacing: '-0.5px', fontWeight: '400' }],
-        'display-md-mobile': ['28px', { lineHeight: '32px', letterSpacing: '-0.25px', fontWeight: '400' }],
-        'headline-lg': ['22px', { lineHeight: '28px', letterSpacing: '-0.2px', fontWeight: '400' }],
-        'headline-md': ['18px', { lineHeight: '24px', letterSpacing: '-0.2px', fontWeight: '700' }],
-        'title-md': ['15px', { lineHeight: '20px', letterSpacing: '0px', fontWeight: '600' }],
-        'title-sm': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '600' }],
-        'body-md': ['13px', { lineHeight: '18px', letterSpacing: '0px', fontWeight: '400' }],
-        'body-sm': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '400' }],
-        'label-lg': ['13px', { lineHeight: '16px', letterSpacing: '0.1px', fontWeight: '600' }],
-        'label-md': ['12px', { lineHeight: '14px', letterSpacing: '0.6px', fontWeight: '700' }],
-        'label-sm': ['12px', { lineHeight: '12px', letterSpacing: '0.4px', fontWeight: '600' }],
-        'mono-md': ['12px', { lineHeight: '16px', letterSpacing: '0px', fontWeight: '500' }],
-        'mono-sm': ['12px', { lineHeight: '14px', letterSpacing: '0px', fontWeight: '500' }],
-      },
-      transitionDuration: {
-        'state-change': '120ms',
-        'surface-enter': '200ms',
-        'surface-exit': '140ms',
-      },
-      transitionDelay: {
-        'state-change': '0ms',
-        'surface-enter': '0ms',
-        'surface-exit': '0ms',
-      },
-      transitionTimingFunction: {
-        'state-change': 'ease-out',
-        'surface-enter': 'cubic-bezier(0.2, 0, 0, 1)',
-        'surface-exit': 'cubic-bezier(0.3, 0, 1, 1)',
-      },
-    },
-  },
-};
-if (typeof module !== 'undefined') module.exports = globalThis.tailwind.config;
-</script>
-  <link href="https://fonts.googleapis.com/css2?family=Alatsi&amp;display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Instrument+Sans:wght@400;600;700&amp;display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Red+Hat+Mono:wght@500&amp;display=swap" rel="stylesheet">
-  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&amp;display=block" rel="stylesheet">
+  <script id="tailwind-config">
+    globalThis.tailwind = globalThis.tailwind || {};
+    globalThis.tailwind.config = {
+      theme: {
+        extend: {
+          colors: {
+            'collapsed': '#EF4444', 'flooded': '#0EA5E9', 'landslide': '#F59E0B', 'landslide-container': '#78350F',
+            'live': '#047857', 'live-container': '#ECFDF5', 'tactical-map': '#0B1220', 'tactical-map-surface': '#131D31',
+            'tactical-map-border': '#1E2D45', 'on-tactical-map': '#E2E8F0', 'on-tactical-map-muted': '#94A3B8',
+            'light-primary': '#0F172A', 'light-on-primary': '#FFFFFF', 'light-secondary': '#006398',
+            'light-surface': '#F4F6FA', 'light-surface-container-lowest': '#FFFFFF', 'light-surface-container-low': '#EFF4FF',
+            'light-surface-container': '#E6EEFF', 'light-on-surface': '#0D1C2E', 'light-on-surface-variant': '#45464D',
+            'light-outline': '#76777D', 'light-outline-variant': '#CBD5E1'
+          },
+          spacing: { 'gutter-xs': '4px', 'gutter-sm': '8px', 'gutter-md': '12px', 'gutter-lg': '16px' },
+          fontFamily: {
+            'display': ['"Alatsi"', 'sans-serif'], 'title': ['"Instrument Sans"', 'sans-serif'],
+            'body': ['"Instrument Sans"', 'sans-serif'], 'label': ['"Instrument Sans"', 'sans-serif'],
+            'mono': ['"Red Hat Mono"', 'monospace']
+          },
+          fontSize: {
+            'display-md': ['clamp(22px, 2.4vw, 30px)', { lineHeight: '1.1' }],
+            'headline-md': ['clamp(15px, 1.4vw, 18px)', { lineHeight: '1.3', fontWeight: '700' }],
+            'title-md': ['14px', { lineHeight: '18px', fontWeight: '600' }],
+            'title-sm': ['13px', { lineHeight: '17px', fontWeight: '600' }],
+            'body-sm': ['12px', { lineHeight: '16px' }],
+            'label-lg': ['13px', { lineHeight: '16px', fontWeight: '600' }],
+            'label-md': ['11px', { lineHeight: '14px', letterSpacing: '0.5px', fontWeight: '700' }],
+            'label-sm': ['11px', { lineHeight: '12px', fontWeight: '600' }],
+            'mono-md': ['12px', { lineHeight: '16px', fontWeight: '500' }],
+            'mono-sm': ['11px', { lineHeight: '14px', fontWeight: '500' }]
+          }
+        }
+      }
+    };
+  </script>
+  <link href="https://fonts.googleapis.com/css2?family=Alatsi&family=Instrument+Sans:wght@400;600;700&family=Red+Hat+Mono:wght@500&display=swap" rel="stylesheet">
+  <link href="https://fonts.googleapis.com/css2?family=Material+Symbols+Outlined:wght,FILL@100..700,0..1&display=block" rel="stylesheet">
   <style>
-    .material-symbols-outlined, .material-symbols-rounded, .material-symbols-sharp, .material-icons {
-      display: inline-block; width: 1em; height: 1em; line-height: 1 !important;
-      box-sizing: content-box; overflow: hidden; white-space: nowrap; direction: ltr; vertical-align: middle;
-    }
+    .material-symbols-outlined { display: inline-block; width: 1em; height: 1em; line-height: 1 !important; vertical-align: middle; }
     [hidden] { display: none !important; }
   </style>
 </head>
-<body class="bg-light-surface text-light-on-surface font-body">
-  <div class="min-h-[1024px] max-h-[1024px] overflow-hidden flex flex-col bg-light-surface" data-stitch-vh="min-h-[1024px]===min-h-screen|||max-h-[1024px]===max-h-screen">
+<body class="h-dvh w-screen overflow-hidden bg-light-surface text-light-on-surface font-body flex flex-col">
 
-    <!-- Shared Top Bar -->
-    <header class="h-14 shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg flex items-center justify-between gap-gutter-md">
-      <div class="flex items-center gap-gutter-lg">
-        <nav aria-label="GCS Modes" class="flex items-center gap-gutter-sm">
-          <a href="/settings" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Local Settings" title="Local Settings" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
-            <span class="material-symbols-outlined text-title-md" aria-hidden="true">menu</span>
-          </a>
-          <a href="/map" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="Map and Localization" title="Map &amp; Localization" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
-            <span class="material-symbols-outlined text-title-md" aria-hidden="true">location_on</span>
-          </a>
-          <a href="/ai-capture" data-component-id="button-icon" data-component-type="button" data-component-variant="icon" aria-label="AI Capture" title="AI Capture" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container transition-colors duration-state-change ease-state-change">
-            <span class="material-symbols-outlined text-title-md" aria-hidden="true">smart_toy</span>
-          </a>
-          <a href="/gallery" data-component-id="button-icon-active" data-component-type="button" data-component-variant="icon" aria-label="Auto-Captured Gallery" aria-current="page" title="Auto-Captured Gallery" class="inline-flex items-center justify-center w-10 h-10 rounded-full bg-light-primary text-light-on-primary shadow-sm transition-colors duration-state-change ease-state-change">
-            <span class="material-symbols-outlined text-title-md" style="font-variation-settings: &#39;FILL&#39; 1;" aria-hidden="true">photo_library</span>
-          </a>
-        </nav>
+  <!-- Shared Top Bar -->
+  <header class="h-12 shrink-0 bg-light-surface-container-lowest border-b border-light-outline-variant px-gutter-lg flex items-center justify-between gap-gutter-md">
+    <div class="flex items-center gap-gutter-md">
+      <nav aria-label="GCS Modes" class="flex items-center gap-gutter-sm">
+        <a href="/settings" title="Local Settings" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container">
+          <span class="material-symbols-outlined text-title-md">menu</span>
+        </a>
+        <a href="/map" title="Map & Localization" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container">
+          <span class="material-symbols-outlined text-title-md">location_on</span>
+        </a>
+        <a href="/ai-capture" title="AI Capture" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-surface-container-low text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container">
+          <span class="material-symbols-outlined text-title-md">smart_toy</span>
+        </a>
+        <a href="/gallery" aria-current="page" title="Captured Gallery" class="inline-flex items-center justify-center w-9 h-9 rounded-full bg-light-primary text-light-on-primary shadow-sm">
+          <span class="material-symbols-outlined text-title-md">photo_library</span>
+        </a>
+      </nav>
+      <div class="flex items-center gap-gutter-sm pl-gutter-sm border-l border-light-outline-variant">
+        <span id="header-rtmp-dot" class="inline-block w-2.5 h-2.5 rounded-full bg-collapsed"></span>
+        <span class="font-title text-title-md text-light-on-surface">DISLOCATE</span>
+        <span id="header-rtmp-label" class="font-label text-label-sm text-collapsed">RTMP Disconnected</span>
+      </div>
+    </div>
 
-        <div class="flex items-center gap-gutter-sm pl-gutter-sm border-l border-light-outline-variant">
-          <span data-component-id="badge-dot" data-component-type="badge" data-component-variant="dot" role="status" aria-label="Live telemetry active" class="inline-block w-2.5 h-2.5 rounded-full bg-live"></span>
-          <span data-design-text-token="title-md" class="font-title text-title-md text-light-on-surface tracking-tight">DISLOCATE</span>
-          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Local</span>
+    <div class="flex items-center gap-gutter-md">
+      <span id="header-model-badge" class="px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-landslide/15 text-landslide-container border-landslide">AI: Checking...</span>
+      <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">
+        <span class="material-symbols-outlined text-title-sm text-light-on-surface-variant">laptop_mac</span>
+        <span id="header-battery-text" class="font-mono text-mono-sm tabular-nums text-light-on-surface">--%</span>
+        <span id="header-battery-icon" class="material-symbols-outlined text-title-sm text-light-on-surface-variant">battery_5_bar</span>
+      </div>
+      <div class="flex items-center gap-gutter-sm">
+        <span id="header-clock" class="font-title text-headline-md tabular-nums text-light-on-surface">--:--</span>
+        <div class="flex flex-col leading-none">
+          <span id="header-day" class="font-label text-label-sm text-light-on-surface-variant">---</span>
+          <span id="header-date" class="font-label text-label-sm text-light-on-surface-variant">-- ---</span>
         </div>
       </div>
+    </div>
+  </header>
 
-      <div class="flex items-center gap-gutter-lg">
-        <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">
-          <span class="material-symbols-outlined text-title-sm text-light-on-surface-variant" aria-hidden="true">laptop_mac</span>
-          <span data-design-text-token="mono-sm" class="font-mono text-mono-sm tabular-nums text-light-on-surface">50%</span>
-          <span class="material-symbols-outlined text-title-sm text-landslide" aria-hidden="true">battery_5_bar</span>
+  <!-- Main Workspace -->
+  <main class="flex-1 min-h-0 grid grid-cols-[clamp(220px,22vw,280px)_1fr] gap-gutter-md p-gutter-md overflow-hidden">
+
+    <!-- Left Sidebar -->
+    <aside class="min-h-0 flex flex-col gap-gutter-md overflow-hidden">
+      <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm shrink-0">
+        <a href="/ai-capture" class="block relative rounded-md overflow-hidden bg-tactical-map border border-tactical-map-border aspect-video">
+          <img id="mini-ai-img" alt="Live AI Capture feed" class="w-full h-full object-contain">
+          <div class="absolute top-1.5 left-1.5 inline-flex items-center gap-gutter-xs px-gutter-sm py-0.5 rounded-sm bg-tactical-map/90 border border-tactical-map-border">
+            <span id="mini-ai-status" class="font-label text-label-sm text-collapsed">NO STREAM</span>
+          </div>
+        </a>
+        <div class="flex flex-col items-center justify-center pt-gutter-xs border-t border-light-outline-variant">
+          <span class="font-label text-label-md uppercase text-light-on-surface-variant">STREAM TIME</span>
+          <span data-stream-time class="font-display text-display-md tabular-nums text-light-on-surface">00:00</span>
         </div>
+      </article>
 
-        <div class="flex items-center gap-gutter-sm">
-          <span data-design-text-token="headline-md" class="font-title text-headline-md tabular-nums text-light-on-surface">11:59 PM</span>
-          <div class="flex flex-col leading-none">
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">MON</span>
-            <span data-design-text-token="label-sm" class="font-label text-label-sm text-light-on-surface-variant">03 MAR</span>
-          </div>
-        </div>
-
-        <div class="inline-flex items-center gap-gutter-xs pl-gutter-md border-l border-light-outline-variant">
-          <span class="material-symbols-outlined text-title-md text-light-on-surface-variant" aria-hidden="true">partly_cloudy_day</span>
-          <span data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface">Cloudy</span>
-        </div>
-      </div>
-    </header>
-
-    <!-- Main Two-Column GCS Workspace -->
-    <main class="flex-1 min-h-0 grid grid-cols-[280px_1fr] gap-gutter-md p-gutter-md">
-
-      <!-- Narrow Left Column: AI Feed + Mini Map -->
-      <aside class="min-h-0 flex flex-col gap-gutter-md">
-
-        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-md shrink-0">
-          <a href="/ai-capture" class="block relative rounded-md overflow-hidden bg-tactical-map border border-tactical-map-border h-36 group">
-            <img src="/assets/images/image_1.png" alt="Live AI Capture feed" class="w-full h-full object-cover opacity-85 group-hover:opacity-100 transition-opacity duration-state-change">
-            <div class="absolute top-2 left-2 inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded-sm bg-tactical-map/90 border border-tactical-map-border">
-              <span class="w-2 h-2 rounded-full bg-collapsed" aria-hidden="true"></span>
-              <span data-design-text-token="label-sm" class="font-label text-label-sm text-on-tactical-map">AI CAPTURE</span>
-            </div>
-            <div class="absolute top-4 right-5 w-20 h-16 border-2 border-collapsed bg-collapsed/15 rounded-sm">
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm bg-collapsed text-light-primary px-gutter-xs -top-4 left-0 absolute whitespace-nowrap">collapsed 0.89</span>
-            </div>
-          </a>
-
-          <div class="flex flex-col items-center justify-center py-gutter-xs border-t border-light-outline-variant">
-            <span data-design-text-token="label-md" class="font-label text-label-md uppercase text-light-on-surface-variant">STREAM TIME</span>
-            <span data-design-text-token="display-md" class="font-display text-display-md tabular-nums text-light-on-surface">9:16</span>
-          </div>
-        </article>
-
-        <article data-component-id="card-elevated" data-component-type="card" data-component-variant="elevated" class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-sm shrink-0">
-          <header class="flex items-center justify-between">
-            <h2 data-design-text-token="label-md" class="font-label text-label-md uppercase text-light-on-surface-variant">MAP</h2>
-            <a href="/map" data-design-text-token="label-sm" class="font-label text-label-sm text-light-secondary hover:underline">Expand</a>
-          </header>
-          <a href="/map" class="block relative rounded-md overflow-hidden bg-tactical-map border border-tactical-map-border h-36">
-            <svg class="w-full h-full" viewBox="0 0 280 150" preserveAspectRatio="xMidYMid slice" aria-hidden="true">
-              <rect width="280" height="150" fill="#0B1220"></rect>
-              <path d="M 0 75 L 280 65 M 140 0 L 150 150" stroke="#334155" stroke-width="3" fill="none"></path>
-              <path d="M 90 120 L 95 72 L 145 70 L 144 40" stroke="#0EA5E9" stroke-width="2" stroke-dasharray="4 3" fill="none"></path>
-              <circle cx="145" cy="70" r="5" fill="#FFFFFF" stroke="#0EA5E9" stroke-width="2"></circle>
-              <circle cx="72" cy="40" r="4" fill="#F59E0B"></circle>
-              <circle cx="88" cy="58" r="4" fill="#0EA5E9"></circle>
-              <circle cx="144" cy="36" r="4" fill="#EF4444"></circle>
-              <circle cx="195" cy="96" r="4" fill="#F59E0B"></circle>
-            </svg>
-          </a>
-        </article>
-      </aside>
-
-      <!-- Large Interactive Auto-Captured Gallery Panel -->
-      <section aria-label="Auto-Captured Dataset Gallery" class="min-h-0 flex flex-col bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg gap-gutter-md">
-
-        <!-- Header & Filters -->
-        <header class="shrink-0 flex flex-col gap-gutter-sm">
-          <div class="flex items-baseline justify-between gap-gutter-md">
-            <div>
-              <h1 id="gallery-heading" data-design-text-token="headline-md" class="font-title text-headline-md text-light-on-surface">Auto-Captured Dataset Gallery (9/9 frames)</h1>
-              <p data-design-text-token="body-sm" class="font-body text-body-sm text-light-on-surface-variant">Automatically logs &amp; pins Collapsed, Flooded Area, and Landslide detections.</p>
-            </div>
-          </div>
-
-          <div class="flex items-center justify-between gap-gutter-md">
-            <div role="tablist" aria-label="Disaster class filters" class="flex items-center gap-gutter-sm">
-              <button type="button" role="tab" aria-selected="true" onclick="filterGallery(&#39;All&#39;, this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label transition-colors duration-state-change">
-                <span data-design-text-token="label-lg" class="text-label-lg">All</span>
-              </button>
-              <button type="button" role="tab" aria-selected="false" onclick="filterGallery(&#39;Collapsed&#39;, this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label transition-colors duration-state-change">
-                <span data-design-text-token="label-lg" class="text-label-lg">Collapsed</span>
-              </button>
-              <button type="button" role="tab" aria-selected="false" onclick="filterGallery(&#39;Flooded Area&#39;, this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label transition-colors duration-state-change">
-                <span data-design-text-token="label-lg" class="text-label-lg">Flooded Area</span>
-              </button>
-              <button type="button" role="tab" aria-selected="false" onclick="filterGallery(&#39;Landslide&#39;, this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label transition-colors duration-state-change">
-                <span data-design-text-token="label-lg" class="text-label-lg">Landslide</span>
-              </button>
-            </div>
-
-            <div class="flex items-center gap-gutter-xs">
-              <label for="sort-select" class="sr-only">Sort frames</label>
-              <select id="sort-select" onchange="sortGallery(this.value)" class="rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-sm font-body text-light-on-surface py-gutter-xs px-gutter-md focus:border-light-primary focus:ring-0">
-                <option value="newest">Sort: Newest</option>
-                <option value="confidence">Sort: Confidence</option>
-              </select>
-            </div>
-          </div>
+      <article class="bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-md flex flex-col gap-gutter-xs shrink-0">
+        <header class="flex items-center justify-between">
+          <h2 class="font-label text-label-md uppercase text-light-on-surface-variant">SUBIC ILAYA MAP</h2>
+          <a href="/map" class="font-label text-label-sm text-light-secondary hover:underline">Expand</a>
         </header>
+        <a href="/map" class="rounded-md bg-tactical-map border border-tactical-map-border p-gutter-md flex flex-col gap-gutter-xs">
+          <span class="font-title text-title-sm text-on-tactical-map">Subic Ilaya, Batangas</span>
+          <span id="mini-map-gps" class="font-mono text-mono-sm text-collapsed truncate">Drone GPS: Disconnected</span>
+          <span id="mini-map-pins" class="font-mono text-mono-sm text-flooded">0 Pins</span>
+        </a>
+      </article>
+    </aside>
 
-        <!-- Split Inspector + Thumbnail Grid -->
-        <div class="flex-1 min-h-0 grid grid-cols-[1fr_296px] gap-gutter-md">
+    <!-- Gallery Panel -->
+    <section aria-label="Captured Dataset Gallery" class="min-h-0 flex flex-col bg-light-surface-container-lowest border border-light-outline-variant rounded-lg p-gutter-lg gap-gutter-md overflow-hidden">
 
-          <!-- Large Selected Frame Inspector -->
-          <div class="min-h-0 flex flex-col rounded-md border border-light-outline-variant overflow-hidden bg-light-surface-container-lowest">
-            <div class="relative flex-1 min-h-0 bg-tactical-map overflow-hidden">
-              <img id="inspector-img" src="/assets/images/image_2.png" alt="Selected detection frame AUTO_0420.jpg" class="w-full h-full object-cover">
-              <div id="inspector-box" class="absolute border-2 border-landslide bg-landslide/15 rounded-sm" style="left: 24%; top: 22%; width: 34%; height: 48%;">
-                <span id="inspector-box-label" data-design-text-token="mono-md" class="font-mono text-mono-md bg-landslide text-light-primary px-gutter-sm py-gutter-xs -top-6 left-0 absolute whitespace-nowrap rounded-t-sm">landslide 0.92</span>
-              </div>
-            </div>
-            <footer class="shrink-0 px-gutter-md py-gutter-sm bg-light-surface-container-lowest border-t border-light-outline-variant flex items-center justify-between">
-              <span id="inspector-meta" data-design-text-token="mono-md" class="font-mono text-mono-md text-light-on-surface tabular-nums">AUTO_0420.jpg</span>
-              <span id="inspector-time" data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant tabular-nums">9:13</span>
-            </footer>
-          </div>
-
-          <!-- 2-Column Thumbnail Grid -->
-          <div id="thumb-grid" class="min-h-0 grid grid-cols-2 gap-gutter-sm content-start overflow-hidden">
-            <button type="button" data-class="Landslide" data-conf="0.92" data-file="AUTO_0420.jpg" data-time="9:13" data-img="/assets/images/image_2.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border-2 border-light-primary p-gutter-xs bg-light-surface-container-lowest flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_2.png" alt="AUTO_0420.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-landslide rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.92</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-landslide shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Landslide</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0420.jpg</span>
-            </button>
-
-            <button type="button" data-class="Flooded Area" data-conf="0.82" data-file="AUTO_0419.jpg" data-time="9:11" data-img="/assets/images/image_3.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_3.png" alt="AUTO_0419.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-flooded rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.82</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-flooded shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Flooded Area</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0419.jpg</span>
-            </button>
-
-            <button type="button" data-class="Collapsed" data-conf="0.83" data-file="AUTO_0418.jpg" data-time="9:09" data-img="/assets/images/image_1.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_1.png" alt="AUTO_0418.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-collapsed rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.83</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-collapsed shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Collapsed</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0418.jpg</span>
-            </button>
-
-            <button type="button" data-class="Landslide" data-conf="0.76" data-file="AUTO_0417.jpg" data-time="9:07" data-img="/assets/images/image_2.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_2.png" alt="AUTO_0417.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-landslide rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.76</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-landslide shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Landslide</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0417.jpg</span>
-            </button>
-
-            <button type="button" data-class="Flooded Area" data-conf="0.89" data-file="AUTO_0416.jpg" data-time="9:05" data-img="/assets/images/image_3.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_3.png" alt="AUTO_0416.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-flooded rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.89</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-flooded shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Flooded Area</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0416.jpg</span>
-            </button>
-
-            <button type="button" data-class="Collapsed" data-conf="0.89" data-file="AUTO_0412.jpg" data-time="9:01" data-img="/assets/images/image_1.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_1.png" alt="AUTO_0412.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-collapsed rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.89</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-collapsed shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Collapsed</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0412.jpg</span>
-            </button>
-
-            <button type="button" data-class="Flooded Area" data-conf="0.78" data-file="AUTO_0413.jpg" data-time="9:02" data-img="/assets/images/image_3.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_3.png" alt="AUTO_0413.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-flooded rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.78</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-flooded shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Flooded Area</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0413.jpg</span>
-            </button>
-
-            <button type="button" data-class="Landslide" data-conf="0.82" data-file="AUTO_0414.jpg" data-time="9:03" data-img="/assets/images/image_2.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_2.png" alt="AUTO_0414.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-landslide rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.82</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-landslide shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Landslide</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0414.jpg</span>
-            </button>
-
-            <button type="button" data-class="Collapsed" data-conf="0.74" data-file="AUTO_0415.jpg" data-time="9:04" data-img="/assets/images/image_1.png" onclick="selectFrame(this)" class="thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs">
-              <div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">
-                <img src="/assets/images/image_1.png" alt="AUTO_0415.jpg" class="w-full h-full object-cover opacity-85">
-                <div class="absolute inset-2 border border-collapsed rounded-sm"></div>
-                <span data-design-text-token="mono-sm" class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">0.74</span>
-              </div>
-              <div class="flex items-center gap-gutter-xs">
-                <span class="w-2 h-2 rounded-full bg-collapsed shrink-0"></span>
-                <span data-design-text-token="title-sm" class="font-title text-title-sm text-light-on-surface">Collapsed</span>
-              </div>
-              <span data-design-text-token="mono-sm" class="font-mono text-mono-sm text-light-on-surface-variant">AUTO_0415.jpg</span>
-            </button>
-          </div>
+      <header class="shrink-0 flex flex-col gap-gutter-sm">
+        <div class="flex items-baseline justify-between gap-gutter-md">
+          <h1 id="gallery-heading" class="font-title text-headline-md text-light-on-surface">Captured Dataset Gallery (0/0 frames)</h1>
+          <select id="sort-select" onchange="sortGallery(this.value)" class="rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-sm font-body text-light-on-surface py-1 px-gutter-md">
+            <option value="newest">Sort: Newest</option>
+            <option value="confidence">Sort: Confidence</option>
+          </select>
         </div>
-      </section>
-    </main>
-  </div>
 
-  <script>
-    function selectFrame(card) {
-      var cards = document.querySelectorAll('.thumb-card');
-      cards.forEach(function (c) {
-        c.classList.remove('border-2', 'border-light-primary');
-        c.classList.add('border', 'border-light-outline-variant');
-      });
-      card.classList.remove('border', 'border-light-outline-variant');
-      card.classList.add('border-2', 'border-light-primary');
+        <div role="tablist" aria-label="Disaster class filters" class="flex flex-wrap items-center gap-gutter-sm">
+          <button type="button" role="tab" aria-selected="true" onclick="filterGallery('All', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label text-label-lg">All</button>
+          <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Flood', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Flood</button>
+          <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Landslide', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Landslide</button>
+          <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Damaged House', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Damaged House</button>
+          <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Manual Capture', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Manual Capture</button>
+        </div>
+      </header>
 
-      var cls = card.getAttribute('data-class');
-      var conf = card.getAttribute('data-conf');
-      var file = card.getAttribute('data-file');
-      var time = card.getAttribute('data-time');
-      var img = card.getAttribute('data-img');
+      <!-- Split Inspector + Thumbnail Grid -->
+      <div class="flex-1 min-h-0 grid grid-cols-[1fr_clamp(240px,24vw,300px)] gap-gutter-md overflow-hidden">
+        <div class="min-h-0 flex flex-col rounded-md border border-light-outline-variant overflow-hidden bg-light-surface-container-lowest">
+          <div class="relative flex-1 min-h-0 bg-tactical-map overflow-hidden flex items-center justify-center">
+            <img id="inspector-img" hidden alt="Selected capture" class="w-full h-full object-contain">
+            <div id="inspector-empty" class="text-center p-gutter-lg text-on-tactical-map-muted text-body-sm">
+              No captured frames available.
+            </div>
+          </div>
+          <footer class="shrink-0 px-gutter-md py-gutter-sm bg-light-surface-container-lowest border-t border-light-outline-variant flex items-center justify-between gap-gutter-md">
+            <span id="inspector-meta" class="font-mono text-mono-md text-light-on-surface truncate">No frame selected</span>
+            <span id="inspector-time" class="font-mono text-mono-sm text-light-on-surface-variant shrink-0">--:--</span>
+          </footer>
+        </div>
 
-      document.getElementById('inspector-img').src = img;
-      document.getElementById('inspector-meta').textContent = file;
-      document.getElementById('inspector-time').textContent = time;
-
-      var box = document.getElementById('inspector-box');
-      var label = document.getElementById('inspector-box-label');
-      box.className = 'absolute border-2 rounded-sm';
-      label.className = 'font-mono text-mono-md px-gutter-sm py-gutter-xs -top-6 left-0 absolute whitespace-nowrap rounded-t-sm';
-
-      if (cls === 'Collapsed') {
-        box.classList.add('border-collapsed', 'bg-collapsed/15');
-        label.classList.add('bg-collapsed', 'text-light-on-primary');
-        label.textContent = 'collapsed ' + conf;
-      } else if (cls === 'Flooded Area') {
-        box.classList.add('border-flooded', 'bg-flooded/15');
-        label.classList.add('bg-flooded', 'text-light-primary');
-        label.textContent = 'flooded_area ' + conf;
-      } else {
-        box.classList.add('border-landslide', 'bg-landslide/15');
-        label.classList.add('bg-landslide', 'text-light-primary');
-        label.textContent = 'landslide ' + conf;
-      }
-    }
-
-    function filterGallery(filterClass, tabBtn) {
-      var tabs = document.querySelectorAll('.filter-tab');
-      tabs.forEach(function (t) {
-        t.setAttribute('aria-selected', 'false');
-        t.className = 'filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label transition-colors duration-state-change';
-      });
-      tabBtn.setAttribute('aria-selected', 'true');
-      tabBtn.className = 'filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-primary text-light-on-primary font-label transition-colors duration-state-change';
-
-      var cards = document.querySelectorAll('.thumb-card');
-      var visible = 0;
-      cards.forEach(function (c) {
-        if (filterClass === 'All' || c.getAttribute('data-class') === filterClass) {
-          c.removeAttribute('hidden');
-          visible += 1;
-        } else {
-          c.setAttribute('hidden', '');
-        }
-      });
-      document.getElementById('gallery-heading').textContent = 'Auto-Captured Dataset Gallery (' + visible + '/9 frames)';
-    }
-
-    function sortGallery(mode) {
-      var grid = document.getElementById('thumb-grid');
-      var cards = Array.prototype.slice.call(grid.querySelectorAll('.thumb-card'));
-      cards.sort(function (a, b) {
-        if (mode === 'confidence') {
-          return parseFloat(b.getAttribute('data-conf')) - parseFloat(a.getAttribute('data-conf'));
-        }
-        return b.getAttribute('data-file').localeCompare(a.getAttribute('data-file'));
-      });
-      cards.forEach(function (c) { grid.appendChild(c); });
-    }
-  </script>
-
+        <div id="thumb-grid" class="min-h-0 grid grid-cols-2 gap-gutter-sm content-start overflow-y-auto pr-1"></div>
+      </div>
+    </section>
+  </main>
 
   <script src="/js/dislocate-client.js"></script>
-</body></html>
+</body>
+</html>
