@@ -4,3 +4,4 @@ opencv-python
 ultralytics
 psutil
 pydantic
+python-multipart

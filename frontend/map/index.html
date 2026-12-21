@@ -74,7 +74,11 @@
       </div>
     </div>
 
-    <div class="flex items-center gap-gutter-md">
+    <div class="flex items-center gap-gutter-sm">
+      <button id="header-stop-replay-btn" type="button" hidden onclick="window.stopTelemetryReplay()" class="px-gutter-sm py-gutter-xs rounded bg-collapsed text-light-on-primary font-label text-label-sm hover:opacity-90">
+        Stop Replay
+      </button>
+      <span id="header-telemetry-badge" class="px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-light-surface-container-low text-collapsed border-collapsed/50">GPS: Off</span>
       <span id="header-model-badge" class="px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-landslide/15 text-landslide-container border-landslide">AI: Checking...</span>
       <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">
         <span class="material-symbols-outlined text-title-sm text-light-on-surface-variant">laptop_mac</span>
@@ -92,7 +96,7 @@
   </header>
 
   <!-- Main Workspace -->
-  <main class="flex-1 min-h-0 grid grid-cols-[clamp(220px,22vw,280px)_1fr] gap-gutter-md p-gutter-md overflow-hidden">
+  <main class="flex-1 min-h-0 grid grid-cols-[clamp(220px,21vw,270px)_1fr] gap-gutter-md p-gutter-md overflow-hidden">
 
     <!-- Left Sidebar -->
     <aside class="min-h-0 flex flex-col gap-gutter-md overflow-hidden">
@@ -118,87 +122,118 @@
       </article>
     </aside>
 
-    <!-- Google Map Panel: Subic Ilaya, Philippines -->
-    <section aria-label="Subic Ilaya Google Map" class="min-h-0 relative rounded-lg bg-tactical-map border border-tactical-map-border overflow-hidden flex flex-col">
+    <!-- Map + Telemetry Control Stack -->
+    <section aria-label="Subic Ilaya Google Map" class="min-h-0 flex flex-col rounded-lg bg-light-surface-container-lowest border border-light-outline-variant overflow-hidden">
 
-      <!-- Top-Left HUD: Location, Pins, & Live Drone GPS -->
-      <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-md bg-tactical-map-surface/95 border border-tactical-map-border shadow-md">
-        <span class="font-title text-title-sm text-on-tactical-map">Subic Ilaya, Philippines</span>
-        <span class="w-px h-3.5 bg-tactical-map-border"></span>
-        <span id="pin-counter" class="font-mono text-mono-sm tabular-nums text-flooded">0 Pins Active</span>
-        <span class="w-px h-3.5 bg-tactical-map-border"></span>
-        <span id="map-gps-status" class="font-mono text-mono-sm tabular-nums text-collapsed">Drone GPS: Disconnected</span>
-      </div>
-
-      <!-- Active Pinning Mode Banner -->
-      <div id="pin-mode-banner" hidden class="absolute top-14 left-3 z-20 inline-flex items-center gap-gutter-md px-gutter-md py-gutter-xs rounded-md bg-light-primary text-light-on-primary shadow-lg">
-        <span id="pin-mode-label" class="font-label text-label-lg">Pin Mode Active</span>
-        <button type="button" onclick="cancelPinMode()" class="px-gutter-sm py-0.5 rounded bg-collapsed text-light-on-primary font-label text-label-sm">Cancel</button>
-      </div>
-
-      <!-- Google Map Canvas -->
-      <div id="google-map" class="w-full h-full"></div>
-
-      <!-- API Key Notice (hidden automatically once Google Maps loads) -->
-      <div id="map-key-warning" hidden class="absolute inset-0 z-10 bg-tactical-map/95 flex flex-col items-center justify-center text-center p-gutter-lg gap-gutter-sm">
-        <span class="material-symbols-outlined text-landslide" style="font-size: 40px;">map</span>
-        <h2 class="font-title text-headline-md text-on-tactical-map">Google Maps API Key Required</h2>
-        <p class="font-body text-body-sm text-on-tactical-map-muted max-w-md">
-          Replace <code class="font-mono text-flooded">YOUR_GOOGLE_MAPS_API_KEY</code> in <code class="font-mono text-on-tactical-map">frontend/map/index.html</code> to load the Subic Ilaya, Philippines map and boundary.
-        </p>
-      </div>
-
-      <!-- Bottom-Left Disaster Legend -->
-      <div class="absolute bottom-3 left-3 z-10 inline-flex items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md bg-tactical-map-surface/95 border border-tactical-map-border shadow-md">
-        <div class="inline-flex items-center gap-gutter-xs">
-          <span class="w-2.5 h-2.5 rounded-full bg-flooded"></span>
-          <span class="font-body text-body-sm text-on-tactical-map">Flood</span>
-        </div>
-        <div class="inline-flex items-center gap-gutter-xs">
-          <span class="w-2.5 h-2.5 rounded-full bg-landslide"></span>
-          <span class="font-body text-body-sm text-on-tactical-map">Landslide</span>
-        </div>
-        <div class="inline-flex items-center gap-gutter-xs">
-          <span class="w-2.5 h-2.5 rounded-full bg-collapsed"></span>
-          <span class="font-body text-body-sm text-on-tactical-map">Damaged House</span>
-        </div>
-      </div>
-
-      <!-- Bottom-Right Manual Pinning & Map Controls (Task 9) -->
-      <div class="absolute bottom-3 right-3 z-20 flex items-end gap-gutter-sm">
-        <div id="pin-menu" hidden class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-sm shadow-lg flex flex-col gap-gutter-xs w-48">
-          <span class="font-label text-label-md uppercase text-light-on-surface-variant px-gutter-xs">Select Disaster to Pin</span>
-          <button type="button" onclick="setPinMode('Flood')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left">
-            <span class="w-2.5 h-2.5 rounded-full bg-flooded"></span>
-            <span class="font-label text-label-lg text-light-on-surface">Flood</span>
-          </button>
-          <button type="button" onclick="setPinMode('Landslide')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left">
-            <span class="w-2.5 h-2.5 rounded-full bg-landslide"></span>
-            <span class="font-label text-label-lg text-light-on-surface">Landslide</span>
-          </button>
-          <button type="button" onclick="setPinMode('Damaged House')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left">
-            <span class="w-2.5 h-2.5 rounded-full bg-collapsed"></span>
-            <span class="font-label text-label-lg text-light-on-surface">Damaged House</span>
-          </button>
+      <!-- Single-Source Telemetry & Neo Log Replay Bar -->
+      <div class="shrink-0 px-gutter-md py-gutter-sm bg-light-surface-container-lowest border-b border-light-outline-variant flex flex-wrap items-center justify-between gap-gutter-sm">
+        <div class="flex items-center gap-gutter-sm min-w-0">
+          <span id="map-source-pill" class="font-mono text-mono-sm px-gutter-sm py-0.5 rounded border bg-collapsed/15 text-collapsed border-collapsed shrink-0">Source: Disconnected</span>
+          <span id="map-track-label" class="font-mono text-mono-sm text-light-on-surface-variant truncate">No Neo/DJI track loaded</span>
         </div>
 
-        <div class="flex flex-col gap-gutter-sm">
-          <button id="pin-toggle-btn" type="button" title="Manual Disaster Pinning" aria-expanded="false" onclick="togglePinMenu()" class="w-10 h-10 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant shadow-md flex items-center justify-center hover:bg-light-surface-container-low">
-            <span class="material-symbols-outlined text-title-md">push_pin</span>
+        <div class="flex items-center gap-gutter-xs shrink-0">
+          <input id="telemetry-file-input" type="file" accept=".srt,.mp4,.mov,.csv,.json,.txt" hidden>
+          <button type="button" onclick="document.getElementById('telemetry-file-input').click()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded bg-light-primary text-light-on-primary font-label text-label-sm hover:opacity-90">
+            <span class="material-symbols-outlined text-title-sm">upload_file</span>
+            <span>Import Neo/DJI Log</span>
           </button>
-          <button type="button" title="Center on Drone GPS" onclick="centerOnDrone()" class="w-10 h-10 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant shadow-md flex items-center justify-center hover:bg-light-surface-container-low">
-            <span class="material-symbols-outlined text-title-md">my_location</span>
+
+          <select id="replay-speed-select" aria-label="Replay speed" class="rounded border border-light-outline-variant bg-light-surface-container-lowest font-mono text-mono-sm py-0.5 px-gutter-xs">
+            <option value="1">1x</option>
+            <option value="2" selected>2x</option>
+            <option value="5">5x</option>
+            <option value="10">10x</option>
+          </select>
+
+          <button id="map-start-replay-btn" type="button" hidden onclick="window.startTelemetryReplay()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded bg-live text-light-on-primary font-label text-label-sm">
+            <span class="material-symbols-outlined text-title-sm">play_arrow</span>
+            <span>Replay</span>
           </button>
-          <button type="button" title="Recenter Subic Ilaya" onclick="recenterSubicIlaya()" class="w-10 h-10 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant shadow-md flex items-center justify-center hover:bg-light-surface-container-low">
-            <span class="material-symbols-outlined text-title-md">home_pin</span>
+
+          <button id="map-stop-replay-btn" type="button" hidden onclick="window.stopTelemetryReplay()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded bg-collapsed text-light-on-primary font-label text-label-sm">
+            <span class="material-symbols-outlined text-title-sm">stop</span>
+            <span>Stop Replay</span>
           </button>
-          <div class="flex flex-col rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-md overflow-hidden">
-            <button type="button" aria-label="Zoom in" onclick="adjustMapZoom(1)" class="w-10 h-9 flex items-center justify-center text-light-primary hover:bg-light-surface-container-low border-b border-light-outline-variant">
-              <span class="material-symbols-outlined text-title-md">add</span>
+
+          <button id="map-autopin-btn" type="button" hidden onclick="window.triggerAutoPin()" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded border border-landslide bg-landslide/15 text-landslide-container font-label text-label-sm">
+            <span class="material-symbols-outlined text-title-sm">auto_awesome</span>
+            <span>Auto-Pin</span>
+          </button>
+
+          <button id="map-release-btn" type="button" hidden onclick="window.releaseTelemetrySource()" class="px-gutter-sm py-1 rounded border border-collapsed text-collapsed bg-light-surface-container-lowest font-label text-label-sm hover:bg-collapsed hover:text-light-on-primary">
+            Release Lock
+          </button>
+
+          <a href="/phone-gps" target="_blank" class="inline-flex items-center gap-gutter-xs px-gutter-sm py-1 rounded border border-light-outline-variant bg-light-surface-container-low text-light-on-surface font-label text-label-sm hover:bg-light-surface-container">
+            <span class="material-symbols-outlined text-title-sm">smartphone</span>
+            <span>Phone GPS</span>
+          </a>
+        </div>
+      </div>
+
+      <!-- Inline Feedback Strip -->
+      <div class="shrink-0 px-gutter-md py-1 bg-light-surface-container-low border-b border-light-outline-variant flex items-center justify-between gap-gutter-md">
+        <span id="telemetry-feedback" class="font-mono text-mono-sm text-light-on-surface-variant truncate">Only one active telemetry source runs at a time (MSDK V4, Phone Web, or Replay).</span>
+        <span id="map-gps-status" class="font-mono text-mono-sm tabular-nums text-collapsed shrink-0">Drone GPS: Disconnected</span>
+      </div>
+
+      <!-- Google Map Canvas Area -->
+      <div class="relative flex-1 min-h-0 bg-tactical-map overflow-hidden">
+        <div class="absolute top-3 left-3 z-10 flex flex-wrap items-center gap-gutter-sm px-gutter-md py-gutter-xs rounded-md bg-tactical-map-surface/95 border border-tactical-map-border shadow-md">
+          <span class="font-title text-title-sm text-on-tactical-map">Subic Ilaya, Philippines</span>
+          <span class="w-px h-3.5 bg-tactical-map-border"></span>
+          <span id="pin-counter" class="font-mono text-mono-sm tabular-nums text-flooded">0 Pins Active</span>
+        </div>
+
+        <div id="pin-mode-banner" hidden class="absolute top-14 left-3 z-20 inline-flex items-center gap-gutter-md px-gutter-md py-gutter-xs rounded-md bg-light-primary text-light-on-primary shadow-lg">
+          <span id="pin-mode-label" class="font-label text-label-lg">Pin Mode Active</span>
+          <button type="button" onclick="cancelPinMode()" class="px-gutter-sm py-0.5 rounded bg-collapsed text-light-on-primary font-label text-label-sm">Cancel</button>
+        </div>
+
+        <div id="google-map" class="w-full h-full"></div>
+
+        <div id="map-key-warning" hidden class="absolute inset-0 z-10 bg-tactical-map/95 flex flex-col items-center justify-center text-center p-gutter-lg gap-gutter-sm">
+          <span class="material-symbols-outlined text-landslide" style="font-size: 40px;">map</span>
+          <h2 class="font-title text-headline-md text-on-tactical-map">Google Maps API Key Required</h2>
+          <p class="font-body text-body-sm text-on-tactical-map-muted max-w-md">
+            Set <code class="font-mono text-flooded">GOOGLE_MAPS_JS_API_KEY</code> in your local <code class="font-mono text-on-tactical-map">.env</code> file and restart the backend server to load Subic Ilaya.
+          </p>
+        </div>
+
+        <!-- Legend (Disasters + Auto-Track Pins) -->
+        <div class="absolute bottom-3 left-3 z-10 inline-flex flex-wrap items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md bg-tactical-map-surface/95 border border-tactical-map-border shadow-md">
+          <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-flooded"></span><span class="font-body text-body-sm text-on-tactical-map">Flood</span></div>
+          <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-landslide"></span><span class="font-body text-body-sm text-on-tactical-map">Landslide</span></div>
+          <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-collapsed"></span><span class="font-body text-body-sm text-on-tactical-map">Damaged House</span></div>
+          <span class="w-px h-3 bg-tactical-map-border"></span>
+          <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-live"></span><span class="font-body text-body-sm text-on-tactical-map">Track Start</span></div>
+          <div class="inline-flex items-center gap-gutter-xs"><span class="w-4 border-t-2 border-dashed border-landslide"></span><span class="font-body text-body-sm text-on-tactical-map">Imported Track</span></div>
+        </div>
+
+        <!-- Manual Pinning & Map Controls -->
+        <div class="absolute bottom-3 right-3 z-20 flex items-end gap-gutter-sm">
+          <div id="pin-menu" hidden class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-sm shadow-lg flex flex-col gap-gutter-xs w-48">
+            <span class="font-label text-label-md uppercase text-light-on-surface-variant px-gutter-xs">Select Disaster to Pin</span>
+            <button type="button" onclick="setPinMode('Flood')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left"><span class="w-2.5 h-2.5 rounded-full bg-flooded"></span><span class="font-label text-label-lg text-light-on-surface">Flood</span></button>
+            <button type="button" onclick="setPinMode('Landslide')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left"><span class="w-2.5 h-2.5 rounded-full bg-landslide"></span><span class="font-label text-label-lg text-light-on-surface">Landslide</span></button>
+            <button type="button" onclick="setPinMode('Damaged House')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left"><span class="w-2.5 h-2.5 rounded-full bg-collapsed"></span><span class="font-label text-label-lg text-light-on-surface">Damaged House</span></button>
+          </div>
+
+          <div class="flex flex-col gap-gutter-sm">
+            <button id="pin-toggle-btn" type="button" title="Manual Disaster Pinning" aria-expanded="false" onclick="togglePinMenu()" class="w-10 h-10 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant shadow-md flex items-center justify-center hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-title-md">push_pin</span>
             </button>
-            <button type="button" aria-label="Zoom out" onclick="adjustMapZoom(-1)" class="w-10 h-9 flex items-center justify-center text-light-primary hover:bg-light-surface-container-low">
-              <span class="material-symbols-outlined text-title-md">remove</span>
+            <button type="button" title="Center on Drone GPS" onclick="centerOnDrone()" class="w-10 h-10 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant shadow-md flex items-center justify-center hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-title-md">my_location</span>
             </button>
+            <button type="button" title="Recenter Subic Ilaya" onclick="recenterSubicIlaya()" class="w-10 h-10 rounded-md bg-light-surface-container-lowest text-light-primary border border-light-outline-variant shadow-md flex items-center justify-center hover:bg-light-surface-container-low">
+              <span class="material-symbols-outlined text-title-md">home_pin</span>
+            </button>
+            <div class="flex flex-col rounded-md bg-light-surface-container-lowest border border-light-outline-variant shadow-md overflow-hidden">
+              <button type="button" aria-label="Zoom in" onclick="adjustMapZoom(1)" class="w-10 h-9 flex items-center justify-center text-light-primary hover:bg-light-surface-container-low border-b border-light-outline-variant"><span class="material-symbols-outlined text-title-md">add</span></button>
+              <button type="button" aria-label="Zoom out" onclick="adjustMapZoom(-1)" class="w-10 h-9 flex items-center justify-center text-light-primary hover:bg-light-surface-container-low"><span class="material-symbols-outlined text-title-md">remove</span></button>
+            </div>
           </div>
         </div>
       </div>
@@ -206,7 +241,30 @@
   </main>
 
   <script src="/js/dislocate-client.js"></script>
-  <!-- Replace YOUR_GOOGLE_MAPS_API_KEY with your actual Google Maps JavaScript API key -->
-  <script async defer src="https://maps.googleapis.com/maps/api/js?key=YOUR_GOOGLE_MAPS_API_KEY&callback=initDislocateGoogleMap"></script>
+  <script>
+    (async function loadGoogleMapsSdk() {
+      const warningEl = document.getElementById("map-key-warning");
+      try {
+        const res = await fetch("/api/config/public");
+        if (!res.ok) throw new Error("Config endpoint unavailable");
+        const cfg = await res.json();
+        const apiKey = (cfg.google_maps_api_key || "").trim();
+        if (!apiKey) {
+          if (warningEl) warningEl.hidden = false;
+          return;
+        }
+        const script = document.createElement("script");
+        script.async = true;
+        script.defer = true;
+        script.src = `https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(apiKey)}&callback=initDislocateGoogleMap`;
+        script.onerror = () => {
+          if (warningEl) warningEl.hidden = false;
+        };
+        document.body.appendChild(script);
+      } catch (_err) {
+        if (warningEl) warningEl.hidden = false;
+      }
+    })();
+  </script>
 </body>
 </html>

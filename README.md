@@ -78,3 +78,28 @@ New-NetFirewallRule -DisplayName "DISLOCATE GCS Web 8000" -Direction Inbound -Lo
 
 ## 5. Data Privacy & RA 10173 Compliance
 In compliance with **Republic Act No. 10173 (Data Privacy Act of 2012)**, export your mission archive first (**Export Mission** → `captures/exports/dislocate_mission_*.zip`), then click **Purge Captures** in `/settings` (or call `DELETE /api/mission/purge`) to permanently wipe local frames, videos, and pin logs after each mission.
+
+
+
+# Testing:
+rtmp streaming
+"""
+rtmp://<LAPTOP_IP>:1935/live/drone
+"""
+
+1. Simulate the DJI RTMP Video Stream (No Drone Needed)
+powershell:
+"""
+ffmpeg -re -stream_loop -1 -i "C:\Users\Leigh\Desktop\School Projects\Thesis\RAW DATA DAY 2\test\DJI_20261221101748_0031_D.MP4" -c:v libx264 -preset veryfast -tune zerolatency -an -f flv rtmp://127.0.0.1:1935/live/drone
+"""
+
+2. Simulate Live MSDK V4 GPS Telemetry & Auto-Pinning
+powershell:
+"""
+cd C:\Users\Leigh\thesis\test
+python sim_msdk.py
+"""
+
+3. Test the Android App Without Flying
+
+4. 

@@ -1,0 +1,191 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>DISLOCATE — Phone GPS Bridge</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="min-h-screen bg-slate-950 text-slate-100 font-sans flex items-center justify-center p-4">
+  <main class="w-full max-w-md bg-slate-900 border border-slate-800 rounded-xl p-6 flex flex-col gap-4 shadow-xl">
+    <header class="flex items-center justify-between border-b border-slate-800 pb-3">
+      <div>
+        <h1 class="text-lg font-bold tracking-tight">DISLOCATE Phone GPS</h1>
+        <p class="text-xs text-slate-400">Source ID: <span class="font-mono text-sky-400">phone_web</span></p>
+      </div>
+      <span id="status-pill" class="px-2.5 py-1 rounded-full text-xs font-semibold bg-slate-800 text-slate-300">
+        Idle
+      </span>
+    </header>
+
+    <div id="lock-warning" hidden class="rounded-lg bg-red-950/70 border border-red-700 p-3 text-xs text-red-200">
+      Blocked: Another telemetry source holds the GCS lock. Release it in Settings first.
+    </div>
+
+    <section class="grid grid-cols-2 gap-3 text-xs font-mono bg-slate-950/70 border border-slate-800 rounded-lg p-3">
+      <div>
+        <span class="text-slate-400 block">Latitude</span>
+        <span id="val-lat" class="text-sm text-white">--</span>
+      </div>
+      <div>
+        <span class="text-slate-400 block">Longitude</span>
+        <span id="val-lon" class="text-sm text-white">--</span>
+      </div>
+      <div>
+        <span class="text-slate-400 block">Altitude (m)</span>
+        <span id="val-alt" class="text-sm text-white">--</span>
+      </div>
+      <div>
+        <span class="text-slate-400 block">Speed (m/s)</span>
+        <span id="val-spd" class="text-sm text-white">--</span>
+      </div>
+    </section>
+
+    <p id="log-line" class="text-xs font-mono text-slate-400 min-h-[1.25rem]">
+      Ready. Tap Start GPS Stream when no other source is active.
+    </p>
+
+    <div class="flex gap-3">
+      <button id="start-btn" type="button" class="flex-1 py-2.5 px-4 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white font-semibold text-sm disabled:opacity-40">
+        Start GPS Stream
+      </button>
+      <button id="stop-btn" type="button" disabled class="flex-1 py-2.5 px-4 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 font-semibold text-sm disabled:opacity-40">
+        Stop
+      </button>
+    </div>
+  </main>
+
+  <script>
+    let watchId = null;
+    let isStreaming = false;
+    let lastSentMs = 0;
+
+    const statusPill = document.getElementById("status-pill");
+    const lockWarning = document.getElementById("lock-warning");
+    const logLine = document.getElementById("log-line");
+    const startBtn = document.getElementById("start-btn");
+    const stopBtn = document.getElementById("stop-btn");
+
+    function setPill(text, cls) {
+      statusPill.textContent = text;
+      statusPill.className = "px-2.5 py-1 rounded-full text-xs font-semibold " + cls;
+    }
+
+    async function checkLockState() {
+      try {
+        const res = await fetch("/api/telemetry/gps");
+        const data = await res.json();
+        const otherLocked = data.source_locked && data.active_source && data.active_source !== "phone_web";
+        if (otherLocked) {
+          lockWarning.hidden = false;
+          lockWarning.textContent = `Blocked: GCS telemetry is locked by "${data.active_source}". Phone GPS cannot override it.`;
+          startBtn.disabled = true;
+          if (isStreaming) {
+            stopStreaming(false);
+          }
+          setPill("Locked Out", "bg-red-900 text-red-200");
+        } else {
+          lockWarning.hidden = true;
+          if (!isStreaming) {
+            startBtn.disabled = false;
+            setPill("Idle", "bg-slate-800 text-slate-300");
+          }
+        }
+      } catch (_err) {
+        logLine.textContent = "Cannot reach DISLOCATE backend.";
+      }
+    }
+
+    async function sendPosition(pos) {
+      const now = Date.now();
+      if (now - lastSentMs < 900) return;
+      lastSentMs = now;
+
+      const { latitude, longitude, altitude, heading, speed } = pos.coords;
+      document.getElementById("val-lat").textContent = latitude.toFixed(6);
+      document.getElementById("val-lon").textContent = longitude.toFixed(6);
+      document.getElementById("val-alt").textContent = altitude != null ? altitude.toFixed(1) : "--";
+      document.getElementById("val-spd").textContent = speed != null ? speed.toFixed(1) : "--";
+
+      try {
+        const res = await fetch("/api/telemetry/gps", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            source: "phone_web",
+            lat: latitude,
+            lon: longitude,
+            alt: altitude,
+            heading: heading,
+            speed: speed
+          })
+        });
+
+        if (res.status === 409) {
+          const err = await res.json().catch(() => ({}));
+          lockWarning.hidden = false;
+          lockWarning.textContent = err.detail || "Telemetry locked by another source.";
+          logLine.textContent = "Stopped: another source holds the telemetry lock.";
+          stopStreaming(false);
+          setPill("Locked Out", "bg-red-900 text-red-200");
+          return;
+        }
+
+        if (!res.ok) {
+          logLine.textContent = `Server error (${res.status})`;
+          return;
+        }
+
+        setPill("Streaming", "bg-emerald-900 text-emerald-200");
+        logLine.textContent = `Sent at ${new Date().toLocaleTimeString()}`;
+      } catch (_err) {
+        logLine.textContent = "Network error sending GPS.";
+      }
+    }
+
+    function startStreaming() {
+      if (!("geolocation" in navigator)) {
+        logLine.textContent = "Geolocation API unavailable (requires HTTPS or localhost).";
+        return;
+      }
+      isStreaming = true;
+      startBtn.disabled = true;
+      stopBtn.disabled = false;
+      setPill("Acquiring GPS...", "bg-amber-900 text-amber-200");
+
+      watchId = navigator.geolocation.watchPosition(
+        sendPosition,
+        (err) => {
+          logLine.textContent = `GPS Error: ${err.message}`;
+        },
+        { enableHighAccuracy: true, maximumAge: 1000, timeout: 10000 }
+      );
+    }
+
+    async function stopStreaming(releaseOwnLock = true) {
+      if (watchId !== null) {
+        navigator.geolocation.clearWatch(watchId);
+        watchId = null;
+      }
+      isStreaming = false;
+      stopBtn.disabled = true;
+      startBtn.disabled = false;
+
+      if (releaseOwnLock) {
+        try {
+          // Only releases if phone_web owns the lock; never affects msdk_v4 or replay
+          await fetch("/api/telemetry/release?source=phone_web", { method: "POST" });
+        } catch (_err) {}
+        setPill("Idle", "bg-slate-800 text-slate-300");
+        logLine.textContent = "Stopped Phone GPS stream.";
+      }
+    }
+
+    startBtn.addEventListener("click", startStreaming);
+    stopBtn.addEventListener("click", () => stopStreaming(true));
+
+    checkLockState();
+    setInterval(checkLockState, 2000);
+  </script>
+</body>
+</html>

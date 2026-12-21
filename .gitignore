@@ -1,0 +1,55 @@
+﻿# --- Private Folder & Secrets (NEVER commit) ---
+private/
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.keystore
+*.jks
+secrets.properties
+local.properties
+google-services.json
+
+# --- Local Machine Settings & Personal Paths ---
+settings.json
+*.tmp
+
+# --- Mission Captures, Media & Flight Logs ---
+captures/
+logs/
+*.mp4
+*.MP4
+*.mov
+*.MOV
+*.avi
+*.srt
+*.SRT
+*.gpx
+*.zip
+
+# --- Large AI Model Weights ---
+models/*.pt
+models/*.onnx
+models/*.engine
+
+# --- Python ---
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+.pytest_cache/
+
+# --- Android / IDE / OS ---
+.gradle/
+build/
+app/build/
+.idea/
+.vscode/
+*.iml
+.DS_Store
+Thumbs.db
+
+# Executables
+*.exe

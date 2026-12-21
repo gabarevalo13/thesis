@@ -1,0 +1,3 @@
+# Bypass the browser HTTP GPS block (Important): Mobile browsers block navigator.geolocation on plain http:// local IP addresses. Before opening the page on your phone:
+	• On Android Chrome: Open chrome://flags, search for unsafely-treat-insecure-origin-as-secure, enable it, enter http://<LAPTOP_IP>:8000, and tap Relaunch.
+	• On iOS Safari (or production): You must serve the FastAPI app over HTTPS (using a tool like mkcert or Caddy/Nginx).

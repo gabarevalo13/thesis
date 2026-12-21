@@ -7,7 +7,7 @@ import threading
 import time
 from datetime import datetime
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 import cv2
 import numpy as np
@@ -36,6 +36,9 @@ class StreamManager:
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
 
+        # Optional external GPS provider (wired to TelemetryManager in server.py)
+        self._gps_provider: Callable[[], dict[str, Any] | None] | None = None
+
         # Configure capture directories & persisted files
         self._configure_dirs_locked(Path(captures_dir))
 
@@ -50,7 +53,7 @@ class StreamManager:
         self._stream_start_ts: float | None = None
         self._total_stream_seconds = 0.0
 
-        # Live drone GPS telemetry (None until real telemetry is received)
+        # Fallback local drone GPS telemetry (used only if no gps_provider is attached)
         self._drone_gps: dict[str, Any] | None = None
         self._drone_gps_ts: float | None = None
 
@@ -64,6 +67,13 @@ class StreamManager:
 
         self._reader_thread: threading.Thread | None = None
         self._proc_thread: threading.Thread | None = None
+
+    def set_gps_provider(
+        self, provider: Callable[[], dict[str, Any] | None] | None
+    ) -> None:
+        """Attach TelemetryManager GPS getter so captures use the single-active-source lock."""
+        with self._lock:
+            self._gps_provider = provider
 
     def _configure_dirs_locked(self, captures_dir: Path) -> None:
         self.captures_dir = captures_dir.resolve()
@@ -122,8 +132,8 @@ class StreamManager:
         title = "NO DJI RTMP STREAM CONNECTED"
         subtitle = "Start DJI RTMP broadcast to rtmp://<LAPTOP_IP>:1935/live/drone"
 
-        (tw, th), _ = cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, 1.05, 2)
-        (sw, sh), _ = cv2.getTextSize(subtitle, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 1)
+        (tw, _th), _ = cv2.getTextSize(title, cv2.FONT_HERSHEY_SIMPLEX, 1.05, 2)
+        (sw, _sh), _ = cv2.getTextSize(subtitle, cv2.FONT_HERSHEY_SIMPLEX, 0.62, 1)
 
         cv2.putText(
             frame,
@@ -266,7 +276,7 @@ class StreamManager:
         speed: float | None = None,
         drone_battery_pct: float | None = None,
     ) -> dict[str, Any]:
-        """Store real incoming drone GPS telemetry."""
+        """Store fallback drone GPS telemetry when no external TelemetryManager is attached."""
         now = time.time()
         payload = {
             "lat": round(float(lat), 7),
@@ -287,15 +297,19 @@ class StreamManager:
         return payload
 
     def get_drone_gps_status(self) -> tuple[bool, dict[str, Any] | None]:
-        """Return (gps_connected, gps_payload). Returns (False, None) if stale or absent."""
+        """Return (gps_connected, gps_payload). Uses TelemetryManager if wired."""
         with self._lock:
-            if self._drone_gps is None or self._drone_gps_ts is None:
-                return False, None
-            if (time.time() - self._drone_gps_ts) > GPS_STALE_TIMEOUT_SEC:
-                return False, None
-            return True, dict(self._drone_gps)
+            gps = self._current_gps_locked()
+            return (gps is not None), gps
 
     def _current_gps_locked(self) -> dict[str, Any] | None:
+        if self._gps_provider is not None:
+            try:
+                gps = self._gps_provider()
+                return dict(gps) if gps else None
+            except Exception:
+                return None
+
         if self._drone_gps is None or self._drone_gps_ts is None:
             return None
         if (time.time() - self._drone_gps_ts) > GPS_STALE_TIMEOUT_SEC:
@@ -357,6 +371,7 @@ class StreamManager:
                 "detections": detections,
                 "lat": gps["lat"] if gps else None,
                 "lon": gps["lon"] if gps else None,
+                "alt": gps.get("alt") if gps else None,
                 "source": "auto",
             }
             self._save_json(out_path.with_suffix(".json"), record)
@@ -374,6 +389,7 @@ class StreamManager:
                     "source": "auto",
                     "lat": gps["lat"],
                     "lon": gps["lon"],
+                    "alt": gps.get("alt"),
                     "photo": filename,
                 }
                 self._pins.append(pin)
@@ -440,6 +456,7 @@ class StreamManager:
                 "detections": detections,
                 "lat": gps["lat"] if gps else None,
                 "lon": gps["lon"] if gps else None,
+                "alt": gps.get("alt") if gps else None,
                 "source": "manual",
                 "model_loaded": self.yolo.model_loaded,
             }
@@ -548,9 +565,43 @@ class StreamManager:
             items.sort(key=lambda x: str(x.get("timestamp", "")), reverse=True)
         return items
 
+    def update_gallery_item_gps(
+        self, filename: str, lat: float, lon: float, alt: float | None = None
+    ) -> bool:
+        """Backfill GPS coordinates onto an existing gallery capture (used by auto-pin sync)."""
+        with self._lock:
+            for item in self._index_items:
+                if item.get("filename") == filename:
+                    item["lat"] = round(float(lat), 7)
+                    item["lon"] = round(float(lon), 7)
+                    if alt is not None:
+                        item["alt"] = round(float(alt), 2)
+                    self._save_json(self.index_path, self._index_items)
+
+                    # Also update per-image JSON sidecar if present
+                    sub = "auto" if item.get("source") == "auto" else "manual"
+                    sidecar = (self.captures_dir / sub / filename).with_suffix(".json")
+                    if sidecar.exists():
+                        self._save_json(sidecar, item)
+                    return True
+        return False
+
     def get_pins(self) -> list[dict[str, Any]]:
         with self._lock:
             return list(self._pins)
+
+    def upsert_pin(self, pin: dict[str, Any]) -> dict[str, Any]:
+        """Insert or update a pin by deterministic id (used by TelemetryManager auto-pinning)."""
+        with self._lock:
+            pin_id = pin.get("id")
+            for existing in self._pins:
+                if pin_id and existing.get("id") == pin_id:
+                    existing.update(pin)
+                    self._save_json(self.pins_path, self._pins)
+                    return dict(existing)
+            self._pins.append(dict(pin))
+            self._save_json(self.pins_path, self._pins)
+            return dict(pin)
 
     def add_manual_pin(
         self,

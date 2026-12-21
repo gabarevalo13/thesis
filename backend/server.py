@@ -5,6 +5,7 @@ from __future__ import annotations
 import csv
 import io
 import json
+import os
 import socket
 import time
 import zipfile
@@ -21,16 +22,51 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from stream_manager import StreamManager
+from telemetry_manager import TelemetryManager, register_telemetry_routes
 from yolo_engine import YoloEngine
 
 BASE_DIR = Path(__file__).resolve().parent.parent
+
+
+def _load_dotenv(env_path: Path) -> None:
+    """Load key=value pairs from .env into os.environ without external dependencies."""
+    if not env_path.exists():
+        return
+    try:
+        for raw_line in env_path.read_text(encoding="utf-8").splitlines():
+            line = raw_line.strip()
+            if not line or line.startswith("#") or "=" not in line:
+                continue
+            key, val = line.split("=", 1)
+            key = key.strip()
+            val = val.strip().strip('"').strip("'")
+            if key and key not in os.environ:
+                os.environ[key] = val
+    except OSError:
+        pass
+
+
+_load_dotenv(BASE_DIR / ".env")
+
+
+def _resolve_project_path(raw_path: str, fallback: Path) -> Path:
+    if not raw_path.strip():
+        return fallback
+    p = Path(raw_path.strip()).expanduser()
+    return p if p.is_absolute() else (BASE_DIR / p)
+
+
 FRONTEND_DIR = BASE_DIR / "frontend"
-DEFAULT_CAPTURES_DIR = BASE_DIR / "captures"
+DEFAULT_CAPTURES_DIR = _resolve_project_path(
+    os.getenv("DISLOCATE_CAPTURES_DIR", ""), BASE_DIR / "captures"
+)
 MODELS_DIR = BASE_DIR / "models"
 SETTINGS_FILE = BASE_DIR / "settings.json"
 
-MODEL_PATH = MODELS_DIR / "yolo26n_dislocate.pt"
-RTMP_LOCAL_URL = "rtmp://127.0.0.1:1935/live/drone"
+MODEL_PATH = _resolve_project_path(
+    os.getenv("DISLOCATE_MODEL_PATH", ""), MODELS_DIR / "yolo26n_dislocate.pt"
+)
+RTMP_LOCAL_URL = os.getenv("DISLOCATE_RTMP_URL", "rtmp://127.0.0.1:1935/live/drone")
 
 
 def load_settings() -> dict:
@@ -112,18 +148,34 @@ stream_manager = StreamManager(
     auto_cooldown_sec=3.0,
 )
 
+# Single-active-source telemetry manager (MSDK V4 | Phone Web GPS | Neo/DJI Log Replay)
+telemetry_manager = TelemetryManager(
+    add_pin_cb=stream_manager.upsert_pin,
+    list_gallery_cb=lambda: stream_manager.get_gallery(category="all", sort="newest"),
+    update_gallery_gps_cb=stream_manager.update_gallery_item_gps,
+)
+stream_manager.set_gps_provider(
+    lambda: telemetry_manager.get_status_fields()["drone_gps"]
+)
+
 
 @asynccontextmanager
 async def lifespan(_app: FastAPI):
     stream_manager.start()
     yield
+    telemetry_manager.stop_replay()
     stream_manager.stop()
 
 
 app = FastAPI(title="DISLOCATE Local GCS", lifespan=lifespan)
 
-# Static mounts
-app.mount("/assets", StaticFiles(directory=str(FRONTEND_DIR / "assets")), name="assets")
+# Register telemetry lock, log import, replay, and auto-pin routes
+register_telemetry_routes(app, telemetry_manager)
+
+# Static mounts (guarded so missing assets folder never crashes startup)
+ASSETS_DIR = FRONTEND_DIR / "assets"
+if ASSETS_DIR.exists():
+    app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 app.mount("/js", StaticFiles(directory=str(FRONTEND_DIR / "js")), name="js")
 
 
@@ -141,7 +193,7 @@ async def serve_capture_file(subpath: str) -> FileResponse:
     return FileResponse(str(target))
 
 
-# HTML page routes — default startup tab is Settings (Task 4)
+# HTML page routes — default startup tab is Settings
 @app.get("/")
 async def root_redirect() -> RedirectResponse:
     return RedirectResponse(url="/settings")
@@ -165,6 +217,11 @@ async def page_map() -> FileResponse:
 @app.get("/gallery")
 async def page_gallery() -> FileResponse:
     return FileResponse(str(FRONTEND_DIR / "gallery" / "index.html"))
+
+
+@app.get("/phone-gps")
+async def page_phone_gps() -> FileResponse:
+    return FileResponse(str(FRONTEND_DIR / "phone-gps" / "index.html"))
 
 
 # MJPEG live video stream
@@ -196,7 +253,7 @@ async def api_status() -> dict:
     model_info = yolo_engine.get_status()
     photo_count, pin_count, video_count = stream_manager.get_counts()
     battery = read_host_battery()
-    gps_connected, drone_gps = stream_manager.get_drone_gps_status()
+    telemetry_status = telemetry_manager.get_status_fields()
 
     return {
         "rtmp_live": stream_manager.rtmp_live,
@@ -211,8 +268,7 @@ async def api_status() -> dict:
         "video_count": video_count,
         "pin_count": pin_count,
         "capture_dir": str(stream_manager.captures_dir),
-        "gps_connected": gps_connected,
-        "drone_gps": drone_gps,
+        **telemetry_status,
         **battery,
         **model_info,
     }
@@ -240,7 +296,7 @@ async def api_system_info() -> dict:
     }
 
 
-# Settings management (Task 5)
+# Settings management
 class SettingsUpdateRequest(BaseModel):
     capture_dir: str
 
@@ -250,6 +306,13 @@ async def api_get_settings() -> dict:
     return {
         "capture_dir": str(stream_manager.captures_dir),
         "default_capture_dir": str(DEFAULT_CAPTURES_DIR),
+    }
+
+
+@app.get("/api/config/public")
+async def api_public_config() -> dict:
+    return {
+        "google_maps_api_key": os.getenv("GOOGLE_MAPS_JS_API_KEY", "").strip(),
     }
 
 
@@ -273,36 +336,13 @@ async def api_update_settings(payload: SettingsUpdateRequest) -> dict:
     }
 
 
-# Live Drone GPS Telemetry (Task 8)
-class DroneGpsPayload(BaseModel):
-    lat: float
-    lon: float
-    alt: Optional[float] = None
-    heading: Optional[float] = None
-    speed: Optional[float] = None
-    drone_battery_pct: Optional[float] = None
-
-
+# Read current GPS telemetry & active source lock
 @app.get("/api/telemetry/gps")
 async def api_get_gps() -> dict:
-    connected, gps = stream_manager.get_drone_gps_status()
-    return {"gps_connected": connected, "drone_gps": gps}
+    return telemetry_manager.get_status_fields()
 
 
-@app.post("/api/telemetry/gps")
-async def api_post_gps(payload: DroneGpsPayload) -> dict:
-    gps = stream_manager.update_drone_gps(
-        lat=payload.lat,
-        lon=payload.lon,
-        alt=payload.alt,
-        heading=payload.heading,
-        speed=payload.speed,
-        drone_battery_pct=payload.drone_battery_pct,
-    )
-    return {"gps_connected": True, "drone_gps": gps}
-
-
-# Capture Photo & Record Video (Task 5)
+# Capture Photo & Record Video
 @app.post("/api/capture/photo")
 async def api_capture_photo() -> dict:
     result = stream_manager.capture_manual_photo()
@@ -333,7 +373,7 @@ async def api_gallery(
     }
 
 
-# Manual & Auto Disaster Pins (Task 9)
+# Manual & Auto Disaster Pins
 class ManualPinRequest(BaseModel):
     pin_class: str
     lat: float
@@ -366,7 +406,7 @@ async def api_delete_pin(pin_id: str) -> dict:
     return {"status": "deleted", "id": pin_id, "count": len(stream_manager.get_pins())}
 
 
-# Mission Export (Task 10)
+# Mission Export
 @app.post("/api/mission/export")
 async def api_export_mission() -> dict:
     captures_root = stream_manager.captures_dir
@@ -379,12 +419,12 @@ async def api_export_mission() -> dict:
     pins = stream_manager.get_pins()
     gallery = stream_manager.get_gallery(category="all", sort="newest")
     photo_count, pin_count, video_count = stream_manager.get_counts()
+    track_summary = telemetry_manager.get_track_summary()
 
-    # Pins CSV
     pins_csv_buf = io.StringIO()
     pins_writer = csv.DictWriter(
         pins_csv_buf,
-        fieldnames=["id", "class", "confidence", "timestamp", "source", "lat", "lon", "notes"],
+        fieldnames=["id", "class", "confidence", "timestamp", "source", "lat", "lon", "alt", "notes"],
     )
     pins_writer.writeheader()
     for p in pins:
@@ -397,11 +437,11 @@ async def api_export_mission() -> dict:
                 "source": p.get("source", ""),
                 "lat": p.get("lat", ""),
                 "lon": p.get("lon", ""),
+                "alt": p.get("alt", ""),
                 "notes": p.get("notes", ""),
             }
         )
 
-    # Pins GeoJSON
     pins_geojson = {
         "type": "FeatureCollection",
         "features": [
@@ -417,6 +457,7 @@ async def api_export_mission() -> dict:
                     "confidence": p.get("confidence"),
                     "timestamp": p.get("timestamp"),
                     "source": p.get("source"),
+                    "alt": p.get("alt"),
                     "notes": p.get("notes", ""),
                 },
             }
@@ -425,7 +466,6 @@ async def api_export_mission() -> dict:
         ],
     }
 
-    # Photos metadata CSV
     photos_csv_buf = io.StringIO()
     photos_writer = csv.DictWriter(
         photos_csv_buf,
@@ -437,6 +477,7 @@ async def api_export_mission() -> dict:
             "timestamp",
             "lat",
             "lon",
+            "alt",
             "bbox",
         ],
     )
@@ -451,11 +492,11 @@ async def api_export_mission() -> dict:
                 "timestamp": item.get("timestamp", ""),
                 "lat": item.get("lat", ""),
                 "lon": item.get("lon", ""),
+                "alt": item.get("alt", ""),
                 "bbox": json.dumps(item.get("bbox")) if item.get("bbox") else "",
             }
         )
 
-    # Mission summary stats
     pin_counts_by_class = dict(Counter(p.get("class", "Unknown") for p in pins))
     photo_counts_by_class = dict(Counter(g.get("class", "Unknown") for g in gallery))
     mission_stats = {
@@ -467,6 +508,8 @@ async def api_export_mission() -> dict:
         "pin_count": pin_count,
         "pins_by_class": pin_counts_by_class,
         "photos_by_class": photo_counts_by_class,
+        "imported_track_filename": track_summary.get("filename") or None,
+        "imported_track_points": track_summary.get("point_count", 0),
         "ai_model": yolo_engine.get_status(),
     }
 
@@ -478,6 +521,9 @@ async def api_export_mission() -> dict:
         zf.writestr("pins.csv", pins_csv_buf.getvalue())
         zf.writestr("photos_metadata.json", json.dumps(gallery, indent=2))
         zf.writestr("photos_metadata.csv", photos_csv_buf.getvalue())
+
+        if track_summary.get("points"):
+            zf.writestr("imported_track.json", json.dumps(track_summary, indent=2))
 
         for sub in ("auto", "manual", "videos"):
             folder = captures_root / sub
@@ -500,7 +546,7 @@ async def api_export_mission() -> dict:
     }
 
 
-# Purge Captures with Confirmation Guard (Task 11)
+# Purge Captures with Confirmation Guard
 @app.delete("/api/mission/purge")
 async def api_purge_mission(confirm: bool = Query(default=False)) -> dict:
     if not confirm:
@@ -508,6 +554,7 @@ async def api_purge_mission(confirm: bool = Query(default=False)) -> dict:
             status_code=400,
             detail="Purge requires explicit confirmation (?confirm=true).",
         )
+    telemetry_manager.clear_track()
     result = stream_manager.purge_captures()
     return {
         "status": "purged",

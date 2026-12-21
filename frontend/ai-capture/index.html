@@ -74,7 +74,11 @@
       </div>
     </div>
 
-    <div class="flex items-center gap-gutter-md">
+    <div class="flex items-center gap-gutter-sm">
+      <button id="header-stop-replay-btn" type="button" hidden onclick="window.stopTelemetryReplay()" class="px-gutter-sm py-gutter-xs rounded bg-collapsed text-light-on-primary font-label text-label-sm hover:opacity-90">
+        Stop Replay
+      </button>
+      <span id="header-telemetry-badge" class="px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-light-surface-container-low text-collapsed border-collapsed/50">GPS: Off</span>
       <span id="header-model-badge" class="px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-landslide/15 text-landslide-container border-landslide">AI: Checking...</span>
       <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">
         <span class="material-symbols-outlined text-title-sm text-light-on-surface-variant">laptop_mac</span>
@@ -156,7 +160,7 @@
         </div>
       </div>
 
-      <!-- Non-blocking No-AI-Model Banner (Task 14) -->
+      <!-- Non-blocking No-AI-Model Banner -->
       <div id="no-model-banner" hidden class="shrink-0 px-gutter-lg py-1.5 bg-landslide/15 border-b border-landslide text-landslide-container flex items-center justify-between text-body-sm">
         <span class="font-title">No AI model loaded — running in Pass-Through Mode. Live stream, photo capture, and video recording remain active.</span>
       </div>
@@ -165,7 +169,7 @@
       <div class="relative flex-1 min-h-0 bg-tactical-map overflow-hidden flex items-center justify-center">
         <img id="live-stream-img" alt="Live DJI RTMP feed" class="w-full h-full object-contain">
 
-        <!-- Explicit No-Connection Overlay (Task 13) -->
+        <!-- Explicit No-Connection Overlay -->
         <div id="offline-stream-overlay" class="absolute inset-0 bg-tactical-map/85 flex flex-col items-center justify-center gap-gutter-sm pointer-events-none">
           <span class="material-symbols-outlined text-on-tactical-map-muted" style="font-size: 40px;">videocam_off</span>
           <p class="font-title text-headline-md text-on-tactical-map">No DJI RTMP Stream Connected</p>

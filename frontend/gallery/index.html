@@ -74,7 +74,11 @@
       </div>
     </div>
 
-    <div class="flex items-center gap-gutter-md">
+    <div class="flex items-center gap-gutter-sm">
+      <button id="header-stop-replay-btn" type="button" hidden onclick="window.stopTelemetryReplay()" class="px-gutter-sm py-gutter-xs rounded bg-collapsed text-light-on-primary font-label text-label-sm hover:opacity-90">
+        Stop Replay
+      </button>
+      <span id="header-telemetry-badge" class="px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-light-surface-container-low text-collapsed border-collapsed/50">GPS: Off</span>
       <span id="header-model-badge" class="px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-landslide/15 text-landslide-container border-landslide">AI: Checking...</span>
       <div class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded bg-light-surface-container-low border border-light-outline-variant">
         <span class="material-symbols-outlined text-title-sm text-light-on-surface-variant">laptop_mac</span>
