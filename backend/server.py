@@ -139,7 +139,7 @@ def read_host_battery() -> dict:
 app_settings = load_settings()
 initial_captures_dir = Path(app_settings.get("capture_dir", str(DEFAULT_CAPTURES_DIR)))
 
-yolo_engine = YoloEngine(model_path=MODEL_PATH, conf_threshold=0.70)
+yolo_engine = YoloEngine(model_path=MODEL_PATH, conf_threshold=0.35)
 stream_manager = StreamManager(
     rtmp_url=RTMP_LOCAL_URL,
     captures_dir=initial_captures_dir,

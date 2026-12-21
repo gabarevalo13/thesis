@@ -172,15 +172,25 @@ class TelemetryManager:
 
     def get_status_fields(self) -> dict[str, Any]:
         """Return fields merged directly into /api/status and /api/telemetry/gps."""
+        source_labels = {
+            "msdk_v4": "MSDK V4 (P4 / Mini 2)",
+            "phone_web": "Phone Web GPS",
+            "replay": "Log Replay",
+        }
         with self._lock:
             self._expire_if_stale_locked()
             connected = self._drone_gps is not None and self._active_source is not None
+            src_key = self._active_source or "none"
             return {
                 "gps_connected": connected,
                 "drone_gps": dict(self._drone_gps) if connected else None,
                 "active_source": self._active_source,
                 "source_locked": self._active_source is not None,
+                "telemetry_source": src_key,
+                "telemetry_source_label": source_labels.get(src_key, "Disconnected"),
                 "replay_active": self._replay_active,
+                "replay_index": self._replay_index if self._replay_active else 0,
+                "replay_total": len(self._track_points),
                 "replay_progress": (
                     {"index": self._replay_index, "total": len(self._track_points)}
                     if self._replay_active
