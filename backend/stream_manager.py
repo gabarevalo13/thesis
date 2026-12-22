@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import math
 import threading
 import time
 from datetime import datetime
@@ -16,6 +17,9 @@ from yolo_engine import YoloEngine
 
 GPS_STALE_TIMEOUT_SEC = 10.0
 
+# Classes drawn on live video but excluded from auto-capture & auto-pinning
+AUTO_CAPTURE_EXCLUDED_CLASSES = {"Passable Road", "Background"}
+
 
 class StreamManager:
     """Manages RTMP ingestion, YOLO inference, captures, GPS telemetry, and pins."""
@@ -27,17 +31,27 @@ class StreamManager:
         yolo_engine: YoloEngine,
         auto_conf_threshold: float = 0.75,
         auto_cooldown_sec: float = 3.0,
+        dedup_radius_m: float = 15.0,
+        visual_diff_threshold: float = 14.0,
+        min_semantic_coverage_pct: float = 1.5,
     ) -> None:
         self.rtmp_url = rtmp_url
         self.yolo = yolo_engine
         self.auto_conf_threshold = auto_conf_threshold
         self.auto_cooldown_sec = auto_cooldown_sec
+        self.dedup_radius_m = float(dedup_radius_m)
+        self.visual_diff_threshold = float(visual_diff_threshold)
+        self.min_semantic_coverage_pct = float(min_semantic_coverage_pct)
 
         self._lock = threading.Lock()
         self._stop_event = threading.Event()
 
         # Optional external GPS provider (wired to TelemetryManager in server.py)
         self._gps_provider: Callable[[], dict[str, Any] | None] | None = None
+
+        # Cooldowns & visual deduplication cache (per class)
+        self._last_auto_capture_ts: dict[str, float] = {}
+        self._recent_scene_hashes: dict[str, list[np.ndarray]] = {}
 
         # Configure capture directories & persisted files
         self._configure_dirs_locked(Path(captures_dir))
@@ -61,9 +75,6 @@ class StreamManager:
         self.is_recording = False
         self._video_writer: cv2.VideoWriter | None = None
         self._current_video_file: str | None = None
-
-        # Cooldowns
-        self._last_auto_capture_ts: dict[str, float] = {}
 
         self._reader_thread: threading.Thread | None = None
         self._proc_thread: threading.Thread | None = None
@@ -95,6 +106,7 @@ class StreamManager:
 
         self._index_items: list[dict[str, Any]] = self._load_json(self.index_path, [])
         self._pins: list[dict[str, Any]] = self._load_json(self.pins_path, [])
+        self._recent_scene_hashes.clear()
 
     def set_captures_dir(self, new_dir: Path) -> Path:
         """Update the active capture directory from Settings at runtime."""
@@ -122,6 +134,63 @@ class StreamManager:
         with tmp_path.open("w", encoding="utf-8") as fh:
             json.dump(data, fh, indent=2)
         tmp_path.replace(path)
+
+    @staticmethod
+    def _haversine_m(lat1: float, lon1: float, lat2: float, lon2: float) -> float:
+        """Distance in meters between two WGS84 coordinates."""
+        r = 6371000.0
+        p1, p2 = math.radians(lat1), math.radians(lat2)
+        dp = math.radians(lat2 - lat1)
+        dl = math.radians(lon2 - lon1)
+        a = (
+            math.sin(dp / 2) ** 2
+            + math.cos(p1) * math.cos(p2) * math.sin(dl / 2) ** 2
+        )
+        return 2 * r * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+    @staticmethod
+    def _frame_fingerprint(frame: np.ndarray) -> np.ndarray:
+        """Compact 16x16 grayscale fingerprint for fast visual deduplication."""
+        gray = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+        return cv2.resize(gray, (16, 16), interpolation=cv2.INTER_AREA).astype(
+            np.float32
+        )
+
+    def _is_duplicate_case_locked(
+        self,
+        det_class: str,
+        raw_frame: np.ndarray,
+        gps: dict[str, Any] | None,
+    ) -> bool:
+        """Return True if this hazard class was already captured at the same location or scene."""
+        # 1. Spatial deduplication when GPS is live
+        if gps and gps.get("lat") is not None and gps.get("lon") is not None:
+            lat, lon = float(gps["lat"]), float(gps["lon"])
+            for pin in self._pins:
+                if pin.get("class") != det_class:
+                    continue
+                if pin.get("lat") is None or pin.get("lon") is None:
+                    continue
+                dist = self._haversine_m(
+                    lat, lon, float(pin["lat"]), float(pin["lon"])
+                )
+                if dist < self.dedup_radius_m:
+                    return True
+            return False
+
+        # 2. Visual scene deduplication when GPS is unavailable (e.g., RTMP-only / FFmpeg)
+        fp = self._frame_fingerprint(raw_frame)
+        recent = self._recent_scene_hashes.get(det_class, [])
+        for prev_fp in recent:
+            mad = float(np.mean(np.abs(fp - prev_fp)))
+            if mad < self.visual_diff_threshold:
+                return True
+
+        recent.append(fp)
+        if len(recent) > 15:
+            recent.pop(0)
+        self._recent_scene_hashes[det_class] = recent
+        return False
 
     @staticmethod
     def _render_no_signal_frame() -> np.ndarray:
@@ -242,7 +311,11 @@ class StreamManager:
         while not self._stop_event.is_set():
             with self._lock:
                 live = self.rtmp_live
-                raw = self._raw_frame.copy() if (live and self._raw_frame is not None) else None
+                raw = (
+                    self._raw_frame.copy()
+                    if (live and self._raw_frame is not None)
+                    else None
+                )
 
             if not live or raw is None:
                 self._stop_event.wait(0.1)
@@ -260,7 +333,7 @@ class StreamManager:
                 self._annotated_frame = annotated
 
                 if detections:
-                    self._handle_auto_capture_locked(annotated, detections)
+                    self._handle_auto_capture_locked(raw, annotated, detections)
 
                 if self.is_recording and self._video_writer is not None:
                     self._video_writer.write(annotated)
@@ -329,25 +402,48 @@ class StreamManager:
         return f"AUTO_{max_num + 1:04d}.jpg"
 
     def _handle_auto_capture_locked(
-        self, annotated_frame: np.ndarray, detections: list[dict[str, Any]]
+        self,
+        raw_frame: np.ndarray,
+        annotated_frame: np.ndarray,
+        detections: list[dict[str, Any]],
     ) -> None:
         now = time.time()
         best_by_class: dict[str, dict[str, Any]] = {}
+
         for det in detections:
-            if det["confidence"] < self.auto_conf_threshold:
+            cls_name = str(det.get("class", ""))
+            if cls_name in AUTO_CAPTURE_EXCLUDED_CLASSES:
                 continue
-            cls_name = det["class"]
+            conf = float(det.get("confidence") or 0.0)
+            if conf < self.auto_conf_threshold:
+                continue
             if (
-                cls_name not in best_by_class
-                or det["confidence"] > best_by_class[cls_name]["confidence"]
+                det.get("is_semantic")
+                and float(det.get("coverage_pct") or 0.0) < self.min_semantic_coverage_pct
             ):
+                continue
+
+            prev = best_by_class.get(cls_name)
+            score = (conf, float(det.get("coverage_pct") or 0.0))
+            prev_score = (
+                (float(prev.get("confidence") or 0.0), float(prev.get("coverage_pct") or 0.0))
+                if prev is not None
+                else (-1.0, -1.0)
+            )
+            if score > prev_score:
                 best_by_class[cls_name] = det
+
+        if not best_by_class:
+            return
 
         gps = self._current_gps_locked()
 
         for cls_name, det in best_by_class.items():
             last_ts = self._last_auto_capture_ts.get(cls_name, 0.0)
             if now - last_ts < self.auto_cooldown_sec:
+                continue
+
+            if self._is_duplicate_case_locked(cls_name, raw_frame, gps):
                 continue
 
             self._last_auto_capture_ts[cls_name] = now
@@ -362,12 +458,14 @@ class StreamManager:
                 "filename": filename,
                 "url": f"/captures/auto/{filename}",
                 "class": cls_name,
-                "raw_class": det["raw_class"],
-                "confidence": det["confidence"],
+                "raw_class": det.get("raw_class", cls_name),
+                "confidence": det.get("confidence", 1.0),
+                "coverage_pct": det.get("coverage_pct"),
+                "is_semantic": bool(det.get("is_semantic", False)),
                 "timestamp": ts_iso,
                 "time_label": time_label,
-                "bbox": det["bbox"],
-                "bbox_norm": det["bbox_norm"],
+                "bbox": det.get("bbox"),
+                "bbox_norm": det.get("bbox_norm"),
                 "detections": detections,
                 "lat": gps["lat"] if gps else None,
                 "lon": gps["lon"] if gps else None,
@@ -384,7 +482,8 @@ class StreamManager:
                 pin = {
                     "id": f"pin_{int(now * 1000)}_{pin_idx}",
                     "class": cls_name,
-                    "confidence": det["confidence"],
+                    "confidence": det.get("confidence", 1.0),
+                    "coverage_pct": det.get("coverage_pct"),
                     "timestamp": ts_iso,
                     "source": "auto",
                     "lat": gps["lat"],
@@ -417,7 +516,7 @@ class StreamManager:
         return buf.tobytes() if ok else b""
 
     def capture_manual_photo(self) -> dict[str, Any]:
-        """Save current live frame (with boxes if AI active) and metadata sidecar."""
+        """Save current live frame (with overlays if AI active) and metadata sidecar."""
         with self._lock:
             if not self.rtmp_live or self._raw_frame is None:
                 return {
@@ -441,18 +540,34 @@ class StreamManager:
 
             ts_iso = datetime.now().isoformat(timespec="seconds")
             time_label = datetime.now().strftime("%H:%M:%S")
-            top_det = max(detections, key=lambda d: d["confidence"]) if detections else None
+            hazard_dets = [
+                d for d in detections if d.get("class") not in AUTO_CAPTURE_EXCLUDED_CLASSES
+            ]
+            pool = hazard_dets or detections
+            top_det = (
+                max(
+                    pool,
+                    key=lambda d: (
+                        float(d.get("confidence") or 0.0),
+                        float(d.get("coverage_pct") or 0.0),
+                    ),
+                )
+                if pool
+                else None
+            )
 
             record = {
                 "filename": filename,
                 "url": f"/captures/manual/{filename}",
                 "class": top_det["class"] if top_det else "Manual Capture",
-                "raw_class": top_det["raw_class"] if top_det else "manual",
-                "confidence": top_det["confidence"] if top_det else None,
+                "raw_class": top_det.get("raw_class", "manual") if top_det else "manual",
+                "confidence": top_det.get("confidence") if top_det else None,
+                "coverage_pct": top_det.get("coverage_pct") if top_det else None,
+                "is_semantic": bool(top_det.get("is_semantic", False)) if top_det else False,
                 "timestamp": ts_iso,
                 "time_label": time_label,
-                "bbox": top_det["bbox"] if top_det else None,
-                "bbox_norm": top_det["bbox_norm"] if top_det else None,
+                "bbox": top_det.get("bbox") if top_det else None,
+                "bbox_norm": top_det.get("bbox_norm") if top_det else None,
                 "detections": detections,
                 "lat": gps["lat"] if gps else None,
                 "lon": gps["lon"] if gps else None,
@@ -559,7 +674,11 @@ class StreamManager:
 
         if sort == "confidence":
             items.sort(
-                key=lambda x: float(x.get("confidence") or 0.0), reverse=True
+                key=lambda x: (
+                    float(x.get("confidence") or 0.0),
+                    float(x.get("coverage_pct") or 0.0),
+                ),
+                reverse=True,
             )
         else:
             items.sort(key=lambda x: str(x.get("timestamp", "")), reverse=True)
@@ -671,6 +790,7 @@ class StreamManager:
             self._index_items = []
             self._pins = []
             self._last_auto_capture_ts.clear()
+            self._recent_scene_hashes.clear()
             self._save_json(self.index_path, [])
             self._save_json(self.pins_path, [])
 

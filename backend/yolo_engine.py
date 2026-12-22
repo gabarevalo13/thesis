@@ -1,12 +1,14 @@
-"""Ultralytics YOLO inference engine supporting YOLO26 semantic segmentation, instance segmentation, and detection."""
+"""Unified local inference engine supporting RF-DETR Semantic/Instance Segmentation and Ultralytics YOLO."""
 
 from __future__ import annotations
 
+import os
 from pathlib import Path
 from typing import Any
 
 import cv2
 import numpy as np
+from PIL import Image
 
 # Map raw model labels to clean GCS display labels
 CLASS_LABEL_MAP: dict[str, str] = {
@@ -20,6 +22,18 @@ CLASS_LABEL_MAP: dict[str, str] = {
     "landslide": "Landslide",
     "passable_road": "Passable Road",
 }
+
+# Default alphabetical Roboflow class order (used when checkpoint args['class_names'] is None).
+# For 7-channel semantic checkpoints, index 0 is automatically prepended as "background".
+# Override in .env with DISLOCATE_CLASS_NAMES=background,class1,class2,... if your order differs.
+DEFAULT_RFDETR_CLASSES: list[str] = [
+    "damaged_structure",
+    "debris_hazard",
+    "flooded_area",
+    "human_survivor",
+    "landslide_erosion",
+    "passable_road",
+]
 
 # Classes ignored during inference/drawing
 IGNORED_CLASSES = {"background", "bg", "none"}
@@ -36,8 +50,16 @@ CLASS_COLORS_BGR: dict[str, tuple[int, int, int]] = {
 DEFAULT_COLOR_BGR = (248, 189, 56)
 
 
+def _parse_env_class_names() -> list[str] | None:
+    raw = os.getenv("DISLOCATE_CLASS_NAMES", "").strip()
+    if not raw:
+        return None
+    names = [part.strip() for part in raw.split(",") if part.strip()]
+    return names or None
+
+
 class YoloEngine:
-    """Loads an Ultralytics YOLO semantic/instance/detection model and renders masks + bounding boxes."""
+    """Loads RF-DETR Semantic Segmentation, RF-DETR Instance Segmentation, or Ultralytics YOLO."""
 
     def __init__(
         self,
@@ -51,14 +73,223 @@ class YoloEngine:
         self.mask_alpha = float(mask_alpha)
         self.min_region_area_ratio = float(min_region_area_ratio)
 
+        self.backend = "none"  # "rfdetr_semantic" | "rfdetr" | "yolo" | "none"
         self.model = None
         self.model_loaded = False
         self.model_task = "unknown"
+        self.model_display_name = self.model_path.stem.upper()
         self.model_error: str | None = None
         self.cuda_available = False
         self.device_label = "CPU"
 
+        # RF-DETR state
+        self._rfdetr_names: dict[int, str] = {}
+        self._rfdetr_resolution: int = 384
+        self._rfdetr_backbone: Any = None
+        self._rfdetr_seg_head: Any = None
+        self._rfdetr_semantic_embed: Any = None
+
         self._load_model()
+
+    @staticmethod
+    def _inspect_checkpoint(model_path: Path) -> dict[str, Any]:
+        """Inspect a .pt file to detect RF-DETR Semantic, RF-DETR Instance, or YOLO."""
+        import torch
+
+        ckpt = torch.load(str(model_path), map_location="cpu", weights_only=False)
+        info: dict[str, Any] = {
+            "is_rfdetr": False,
+            "is_rfdetr_semantic": False,
+            "resolution": None,
+            "num_classes": None,
+            "num_blocks": 1,
+            "ckpt_names": None,
+            "state_dict": None,
+        }
+        if not isinstance(ckpt, dict):
+            return info
+
+        model_obj = ckpt.get("model")
+        args = ckpt.get("args")
+        is_state_dict = isinstance(model_obj, dict)
+
+        has_dinov2 = is_state_dict and any(
+            "backbone.0.encoder.encoder.embeddings" in k for k in model_obj.keys()
+        )
+        has_rfdetr_args = isinstance(args, dict) and (
+            "group_detr" in args or "mask_point_sample_ratio" in args
+        )
+        if not (has_dinov2 or has_rfdetr_args):
+            return info
+
+        info["is_rfdetr"] = True
+        info["state_dict"] = model_obj if is_state_dict else None
+
+        if is_state_dict:
+            if "semantic_embed.weight" in model_obj:
+                info["is_rfdetr_semantic"] = True
+                info["num_classes"] = int(model_obj["semantic_embed.weight"].shape[0])
+
+            block_indices = set()
+            for k in model_obj.keys():
+                if k.startswith("segmentation_head.blocks."):
+                    parts = k.split(".")
+                    if len(parts) > 2 and parts[2].isdigit():
+                        block_indices.add(int(parts[2]))
+            if block_indices:
+                info["num_blocks"] = max(block_indices) + 1
+
+            patch_w = model_obj.get(
+                "backbone.0.encoder.encoder.embeddings.patch_embeddings.projection.weight"
+            )
+            pos_emb = model_obj.get(
+                "backbone.0.encoder.encoder.embeddings.position_embeddings"
+            )
+            if patch_w is not None and pos_emb is not None and len(patch_w.shape) == 4:
+                patch_size = int(patch_w.shape[-1])
+                grid = int(round((int(pos_emb.shape[1]) - 1) ** 0.5))
+                if grid > 0 and patch_size > 0:
+                    info["resolution"] = grid * patch_size
+
+        if isinstance(args, dict) and isinstance(args.get("class_names"), (list, tuple)):
+            info["ckpt_names"] = [str(c) for c in args["class_names"]]
+
+        return info
+
+    def _resolve_rfdetr_names(
+        self, num_classes: int | None, ckpt_names: list[str] | None, is_semantic: bool
+    ) -> dict[int, str]:
+        env_names = _parse_env_class_names()
+        if env_names:
+            if is_semantic and num_classes == len(env_names) + 1 and env_names[0].lower() not in IGNORED_CLASSES:
+                env_names = ["background"] + env_names
+            return {i: name for i, name in enumerate(env_names)}
+
+        if ckpt_names:
+            names = list(ckpt_names)
+            if is_semantic and num_classes == len(names) + 1 and names[0].lower() not in IGNORED_CLASSES:
+                names = ["background"] + names
+            return {i: name for i, name in enumerate(names)}
+
+        base = list(DEFAULT_RFDETR_CLASSES)
+        if is_semantic and (num_classes is None or num_classes == len(base) + 1):
+            base = ["background"] + base
+        return {i: name for i, name in enumerate(base)}
+
+    def _load_rfdetr_semantic(self, info: dict[str, Any]) -> None:
+        import torch
+        import torch.nn as nn
+        import rfdetr
+
+        res = int(info["resolution"] or 384)
+        num_classes = int(info["num_classes"] or 7)
+        num_blocks = int(info["num_blocks"] or 1)
+        state_dict: dict[str, Any] = info["state_dict"]
+        device = torch.device("cuda" if self.cuda_available else "cpu")
+
+        res_to_cls_name = {
+            312: "RFDETRSegNano",
+            384: "RFDETRSegSmall",
+            432: "RFDETRSegMedium",
+            504: "RFDETRSegLarge",
+            624: "RFDETRSegXLarge",
+            768: "RFDETRSeg2XLarge",
+        }
+        cls_name = res_to_cls_name.get(res, "RFDETRSegSmall")
+        cls = getattr(rfdetr, cls_name, rfdetr.RFDETRSegSmall)
+
+        wrapper = cls(pretrain_weights=None, device=str(device), resolution=res)
+        lwdetr = getattr(wrapper.model, "model", wrapper.model)
+
+        backbone = lwdetr.backbone
+        seg_head = lwdetr.segmentation_head
+        if hasattr(seg_head, "blocks") and len(seg_head.blocks) > num_blocks:
+            seg_head.blocks = nn.ModuleList(list(seg_head.blocks)[:num_blocks])
+
+        in_ch = int(state_dict["semantic_embed.weight"].shape[1])
+        semantic_embed = nn.Conv2d(in_ch, num_classes, kernel_size=1)
+
+        # Split checkpoint keys cleanly into the 3 modules
+        bb_sd = {k[len("backbone."):]: v for k, v in state_dict.items() if k.startswith("backbone.")}
+        sh_sd = {k[len("segmentation_head."):]: v for k, v in state_dict.items() if k.startswith("segmentation_head.")}
+        se_sd = {k[len("semantic_embed."):]: v for k, v in state_dict.items() if k.startswith("semantic_embed.")}
+
+        bb_res = backbone.load_state_dict(bb_sd, strict=False)
+        sh_res = seg_head.load_state_dict(sh_sd, strict=False)
+        se_res = semantic_embed.load_state_dict(se_sd, strict=True)
+
+        backbone.to(device).eval()
+        seg_head.to(device).eval()
+        semantic_embed.to(device).eval()
+
+        self._rfdetr_resolution = res
+        self._rfdetr_backbone = backbone
+        self._rfdetr_seg_head = seg_head
+        self._rfdetr_semantic_embed = semantic_embed
+        self._rfdetr_names = self._resolve_rfdetr_names(num_classes, info["ckpt_names"], is_semantic=True)
+
+        self.model = wrapper
+        self.backend = "rfdetr_semantic"
+        self.model_task = "semantic"
+        self.model_display_name = "RF-DETR-Sem"
+        self.model_loaded = True
+        self.model_error = None
+
+        print(
+            f"[AI ENGINE] Loaded RF-DETR Semantic ({cls_name} backbone, {self.device_label}) "
+            f"res={res} classes={self._rfdetr_names} "
+            f"missing_bb={len(bb_res.missing_keys)} missing_sh={len(sh_res.missing_keys)} "
+            f"unexpected_bb={len(bb_res.unexpected_keys)} unexpected_sh={len(sh_res.unexpected_keys)}",
+            flush=True,
+        )
+
+    def _load_rfdetr_instance(self, info: dict[str, Any]) -> None:
+        import rfdetr
+
+        res = info["resolution"]
+        res_to_cls_name = {
+            312: "RFDETRSegNano",
+            384: "RFDETRSegSmall",
+            432: "RFDETRSegMedium",
+            504: "RFDETRSegLarge",
+            624: "RFDETRSegXLarge",
+            768: "RFDETRSeg2XLarge",
+        }
+        candidates = [res_to_cls_name[res]] if res in res_to_cls_name else []
+        for fallback in ("RFDETRSegSmall", "RFDETRSegNano", "RFDETRSegMedium", "RFDETRSegLarge"):
+            if fallback not in candidates:
+                candidates.append(fallback)
+
+        device = "cuda" if self.cuda_available else "cpu"
+        last_err: Exception | None = None
+        for cls_name in candidates:
+            cls = getattr(rfdetr, cls_name, None)
+            if cls is None:
+                continue
+            try:
+                kwargs: dict[str, Any] = {"pretrain_weights": str(self.model_path), "device": device}
+                if res is not None:
+                    kwargs["resolution"] = res
+                self.model = cls(**kwargs)
+                self.backend = "rfdetr"
+                self.model_task = "segment"
+                self.model_display_name = cls_name
+                self.model_loaded = True
+                self.model_error = None
+                break
+            except Exception as exc:
+                last_err = exc
+                self.model = None
+
+        if not self.model_loaded:
+            raise RuntimeError(f"Failed to load RF-DETR checkpoint: {last_err}")
+
+        self._rfdetr_names = self._resolve_rfdetr_names(None, info["ckpt_names"], is_semantic=False)
+        print(
+            f"[AI ENGINE] Loaded {self.model_display_name} ({self.device_label}) "
+            f"res={res} classes={self._rfdetr_names}",
+            flush=True,
+        )
 
     def _load_model(self) -> None:
         if not self.model_path.exists():
@@ -67,33 +298,45 @@ class YoloEngine:
 
         try:
             import torch
-            from ultralytics import YOLO
 
             self.cuda_available = bool(torch.cuda.is_available())
             self.device_label = "CUDA" if self.cuda_available else "CPU"
 
+            info = self._inspect_checkpoint(self.model_path)
+            if info["is_rfdetr_semantic"]:
+                self._load_rfdetr_semantic(info)
+                return
+            if info["is_rfdetr"]:
+                self._load_rfdetr_instance(info)
+                return
+
+            from ultralytics import YOLO
+
             self.model = YOLO(str(self.model_path))
+            self.backend = "yolo"
             self.model_task = str(getattr(self.model, "task", "detect"))
+            stem = self.model_path.stem.upper()
+            self.model_display_name = stem.split("_")[0] if "_" in stem else stem
             self.model_loaded = True
             self.model_error = None
         except Exception as exc:
             self.model = None
+            self.backend = "none"
             self.model_loaded = False
             self.model_error = str(exc)
+            print(f"[AI ENGINE ERROR] {exc}", flush=True)
 
     def get_status(self) -> dict[str, Any]:
         """Return model metadata merged into /api/status and /api/system/info."""
-        stem = self.model_path.stem.upper()
-        model_name = stem.split("_")[0] if "_" in stem else stem
         return {
-            "model_name": model_name or "YOLO",
+            "model_name": self.model_display_name or "AI",
             "model_file": self.model_path.name,
             "model_loaded": self.model_loaded,
             "model_task": self.model_task,
             "model_mode": (
-                f"{model_name} ({self.model_task}) · {self.model_path.name}"
+                f"{self.model_display_name} ({self.model_task}) · {self.model_path.name}"
                 if self.model_loaded
-                else "Pass-Through (No Model)"
+                else f"Pass-Through ({self.model_error or 'No Model'})"
             ),
             "model_error": self.model_error,
             "conf_threshold": self.conf_threshold,
@@ -103,7 +346,7 @@ class YoloEngine:
 
     @staticmethod
     def _normalize_label(raw_name: str) -> str:
-        key = raw_name.strip().lower().replace(" ", "_")
+        key = raw_name.strip().lower().replace(" ", "_").replace("-", "_")
         if key in CLASS_LABEL_MAP:
             return CLASS_LABEL_MAP[key]
         return raw_name.replace("_", " ").strip().title()
@@ -124,17 +367,150 @@ class YoloEngine:
 
         return pts.tolist() if len(pts) >= 3 else []
 
+    def _infer_rfdetr_semantic(self, frame: np.ndarray) -> list[dict[str, Any]]:
+        """Run local RF-DETR semantic segmentation and extract per-region masks & boxes."""
+        import torch
+        import torch.nn.functional as F
+        try:
+            from rfdetr.utilities.tensors import NestedTensor
+        except ImportError:
+            from rfdetr.util.misc import NestedTensor
+
+        h, w = frame.shape[:2]
+        res = self._rfdetr_resolution
+        device = next(self._rfdetr_semantic_embed.parameters()).device
+
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        resized = cv2.resize(rgb, (res, res), interpolation=cv2.INTER_LINEAR)
+        arr = resized.astype(np.float32) / 255.0
+        mean = np.array([0.485, 0.456, 0.406], dtype=np.float32)
+        std = np.array([0.229, 0.224, 0.225], dtype=np.float32)
+        arr = (arr - mean) / std
+        inp = torch.from_numpy(arr).permute(2, 0, 1).unsqueeze(0).to(device)
+        mask = torch.zeros((1, res, res), dtype=torch.bool, device=device)
+
+        try:
+            with torch.inference_mode():
+                backbone_out = self._rfdetr_backbone(NestedTensor(inp, mask))
+                feats = backbone_out[0] if isinstance(backbone_out, tuple) else backbone_out
+                first_feat = feats[0] if isinstance(feats, (list, tuple)) else feats
+                spatial = first_feat.tensors if hasattr(first_feat, "tensors") else first_feat
+                ds = int(getattr(self._rfdetr_seg_head, "downsample_ratio", 4) or 4)
+                target_hw = (max(1, res // ds), max(1, res // ds))
+                if spatial.shape[-2:] != target_hw:
+                    spatial = F.interpolate(
+                        spatial, size=target_hw, mode="bilinear", align_corners=False
+                    )
+                for blk in self._rfdetr_seg_head.blocks:
+                    spatial = blk(spatial)
+                spatial = self._rfdetr_seg_head.spatial_features_proj(spatial)
+                logits = self._rfdetr_semantic_embed(spatial)
+                logits = F.interpolate(logits, size=(h, w), mode="bilinear", align_corners=False)
+                probs = torch.softmax(logits, dim=1)
+                conf_map, pred_map = probs.max(dim=1)
+                pred_np = pred_map[0].cpu().numpy().astype(np.int32)
+                conf_np = conf_map[0].cpu().numpy()
+                pred_np[conf_np < self.conf_threshold] = 0
+        except Exception as exc:
+            print(f"[RFDETR SEMANTIC INFER ERROR] {exc}", flush=True)
+            return []
+
+        return self._extract_semantic_detections(pred_np, self._rfdetr_names, w, h)
+
+    def _infer_rfdetr_instance(self, frame: np.ndarray) -> list[dict[str, Any]]:
+        """Run local RF-DETR instance segmentation and normalize to DISLOCATE detections."""
+        h, w = frame.shape[:2]
+        frame_area = float(max(1, w * h))
+        rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
+        pil_img = Image.fromarray(rgb)
+
+        try:
+            res = self.model.predict(pil_img, threshold=self.conf_threshold)
+        except Exception as exc:
+            print(f"[RFDETR INFER ERROR] {exc}", flush=True)
+            return []
+
+        if res is None:
+            return []
+
+        xyxy = getattr(res, "xyxy", None)
+        if xyxy is None or len(xyxy) == 0:
+            return []
+
+        confs = getattr(res, "confidence", None)
+        class_ids = getattr(res, "class_id", None)
+        masks = getattr(res, "mask", None)
+
+        detections: list[dict[str, Any]] = []
+        for idx in range(len(xyxy)):
+            cls_int = int(class_ids[idx]) if class_ids is not None else 0
+            raw_name = self._rfdetr_names.get(cls_int)
+            if raw_name is None and (cls_int - 1) in self._rfdetr_names:
+                raw_name = self._rfdetr_names[cls_int - 1]
+            if raw_name is None:
+                raw_name = str(cls_int)
+
+            if raw_name.strip().lower() in IGNORED_CLASSES:
+                continue
+
+            conf = round(float(confs[idx]), 3) if confs is not None else 1.0
+            x1, y1, x2, y2 = [int(round(v)) for v in xyxy[idx].tolist()]
+            x1, y1 = max(0, min(w - 1, x1)), max(0, min(h - 1, y1))
+            x2, y2 = max(0, min(w - 1, x2)), max(0, min(h - 1, y2))
+
+            poly: list[list[int]] = []
+            coverage_pct: float | None = None
+
+            if masks is not None and idx < len(masks):
+                m = np.asarray(masks[idx])
+                if m.ndim == 3:
+                    m = np.squeeze(m)
+                if m.ndim == 2:
+                    if m.shape[0] != h or m.shape[1] != w:
+                        m = cv2.resize(
+                            m.astype(np.uint8), (w, h), interpolation=cv2.INTER_NEAREST
+                        )
+                    binary = (m > 0).astype(np.uint8) * 255
+                    pixel_count = int(np.count_nonzero(binary))
+                    coverage_pct = round((pixel_count / frame_area) * 100.0, 1)
+                    contours, _ = cv2.findContours(
+                        binary, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE
+                    )
+                    if contours:
+                        largest = max(contours, key=cv2.contourArea)
+                        poly = self._simplify_polygon(largest.reshape(-1, 2), w, h)
+
+            detections.append(
+                {
+                    "class": self._normalize_label(raw_name),
+                    "raw_class": raw_name,
+                    "confidence": conf,
+                    "coverage_pct": coverage_pct,
+                    "is_semantic": False,
+                    "bbox": [x1, y1, x2, y2],
+                    "bbox_norm": [
+                        round(x1 / w, 4),
+                        round(y1 / h, 4),
+                        round(x2 / w, 4),
+                        round(y2 / h, 4),
+                    ],
+                    "mask_polygon": poly,
+                }
+            )
+
+        detections.sort(key=lambda d: float(d.get("confidence") or 0.0), reverse=True)
+        return detections
+
     def _extract_semantic_detections(
         self, sem_mask_obj: Any, names: dict[int, str], w: int, h: int
     ) -> list[dict[str, Any]]:
-        """Convert YOLO26 result.semantic_mask.data (H, W) into per-region polygons and bounding boxes."""
+        """Convert a (H, W) semantic class map into per-region polygons and bounding boxes."""
         raw_data = getattr(sem_mask_obj, "data", sem_mask_obj)
         if hasattr(raw_data, "detach"):
             sem_map = raw_data.detach().cpu().numpy()
         else:
             sem_map = np.asarray(raw_data)
 
-        # Squeeze batch/channel dimensions if present -> (H, W)
         sem_map = np.squeeze(sem_map)
         if sem_map.ndim != 2:
             return []
@@ -193,13 +569,19 @@ class YoloEngine:
                     }
                 )
 
-        # Sort largest regions first so labels stay clean
         detections.sort(key=lambda d: d.get("coverage_pct", 0.0), reverse=True)
         return detections
 
     def infer(self, frame: np.ndarray) -> list[dict[str, Any]]:
         """Run inference and return detections with both mask_polygon and bbox."""
-        if not self.model_loaded or self.model is None or frame is None:
+        if not self.model_loaded or frame is None:
+            return []
+
+        if self.backend == "rfdetr_semantic":
+            return self._infer_rfdetr_semantic(frame)
+        if self.backend == "rfdetr":
+            return self._infer_rfdetr_instance(frame)
+        if self.model is None:
             return []
 
         h, w = frame.shape[:2]
@@ -222,12 +604,10 @@ class YoloEngine:
         res = results[0]
         names = getattr(res, "names", None) or getattr(self.model, "names", {})
 
-        # Path 1: YOLO26 Semantic Segmentation (task="semantic")
         sem_mask = getattr(res, "semantic_mask", None)
         if sem_mask is not None:
             return self._extract_semantic_detections(sem_mask, names, w, h)
 
-        # Path 2: Standard Detection or Instance Segmentation (task="detect" / "segment")
         boxes = getattr(res, "boxes", None)
         masks = getattr(res, "masks", None)
         mask_polys = (
@@ -289,7 +669,6 @@ class YoloEngine:
         if not detections:
             return annotated
 
-        # Pass 1: Fill all segmentation polygons onto one overlay and alpha-blend once
         has_any_mask = False
         overlay = annotated.copy()
         for det in detections:
@@ -305,7 +684,6 @@ class YoloEngine:
                 overlay, self.mask_alpha, annotated, 1.0 - self.mask_alpha, 0, annotated
             )
 
-        # Pass 2: Draw mask contours, bounding boxes, and label pills
         for det in detections:
             cls_label = str(det.get("class", "Object"))
             color = CLASS_COLORS_BGR.get(cls_label, DEFAULT_COLOR_BGR)

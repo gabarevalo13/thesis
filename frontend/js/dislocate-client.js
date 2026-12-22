@@ -17,6 +17,7 @@
   let currentFilter = "all";
   let currentSort = "newest";
   let lastStatus = null;
+  let lastPinCount = -1;
 
   // Google Maps state
   let gMap = null;
@@ -30,24 +31,37 @@
   let activeInfoWindow = null;
 
 function escapeHtml(str) {
-  return String(str ?? "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
+    return String(str ?? "")
+      .replace(/&/g, "\u0026amp;")
+      .replace(/</g, "\u0026lt;")
+      .replace(/>/g, "\u0026gt;")
+      .replace(/"/g, "\u0026quot;")
+      .replace(/'/g, "\u0026#39;");
+  }
 
   function pinStyle(cls) {
     const key = String(cls || "").toLowerCase();
     if (key.includes("damage") || key.includes("collapse")) return { hex: "#EF4444", bg: "bg-collapsed" };
     if (key.includes("flood")) return { hex: "#0EA5E9", bg: "bg-flooded" };
     if (key.includes("landslide")) return { hex: "#F59E0B", bg: "bg-landslide" };
-    if (key.includes("track start") || key.includes("survivor")) return { hex: "#10B981", bg: "bg-live" };
+    if (key.includes("survivor")) return { hex: "#EC4899", bg: "bg-survivor" };
+    if (key.includes("debris")) return { hex: "#A855F7", bg: "bg-debris" };
+    if (key.includes("passable") || key.includes("road")) return { hex: "#10B981", bg: "bg-live" };
+    if (key.includes("track start")) return { hex: "#10B981", bg: "bg-live" };
     if (key.includes("track end")) return { hex: "#334155", bg: "bg-light-primary" };
     if (key.includes("track waypoint")) return { hex: "#F59E0B", bg: "bg-landslide" };
     if (key.includes("geo-synced")) return { hex: "#06B6D4", bg: "bg-flooded" };
     return { hex: "#64748B", bg: "bg-light-outline" };
+  }
+
+  function formatItemBadge(item, manualFallback) {
+    if (item.is_semantic && item.coverage_pct !== null && item.coverage_pct !== undefined) {
+      return `${Number(item.coverage_pct).toFixed(1)}%`;
+    }
+    if (item.confidence !== null && item.confidence !== undefined) {
+      return Number(item.confidence).toFixed(2);
+    }
+    return manualFallback;
   }
 
   function setMapFeedback(msg, isError) {
@@ -147,12 +161,14 @@ function escapeHtml(str) {
 
     // Active GPS Source Lock Badge + Quick Stop Replay Button (All Pages)
     const srcBadge = document.getElementById("header-telemetry-badge");
-    const src = data.telemetry_source || "none";
+    const src = data.telemetry_source || data.active_source || "none";
     if (srcBadge) {
       let text = "GPS: Off";
       let cls = "px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-light-surface-container-low text-collapsed border-collapsed/50";
       if (src === "replay" || data.replay_active) {
-        text = `GPS: Replay ${data.replay_index || 0}/${data.replay_total || 0}`;
+        const idx = data.replay_index ?? (data.replay_progress ? data.replay_progress.index : 0);
+        const tot = data.replay_total ?? (data.replay_progress ? data.replay_progress.total : 0);
+        text = `GPS: Replay ${idx}/${tot}`;
         cls = "px-gutter-sm py-gutter-xs rounded border font-mono text-mono-sm bg-landslide/15 text-landslide-container border-landslide";
       } else if (src === "msdk_v4") {
         text = "GPS: MSDK V4";
@@ -217,10 +233,10 @@ function escapeHtml(str) {
       }
 
       grid.innerHTML = items.slice(0, 6).map((item) => {
-        const conf = item.confidence !== null && item.confidence !== undefined ? Number(item.confidence).toFixed(2) : "MAN";
+        const badge = formatItemBadge(item, "MAN");
         return `<a href="/gallery" class="relative rounded-sm overflow-hidden bg-tactical-map border border-tactical-map-border h-16">` +
           `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.filename)}" class="w-full h-full object-cover">` +
-          `<span class="font-mono text-mono-sm absolute bottom-0.5 right-0.5 px-1 rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">${conf}</span>` +
+          `<span class="font-mono text-mono-sm absolute bottom-0.5 right-0.5 px-1 rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">${escapeHtml(badge)}</span>` +
           `</a>`;
       }).join("");
     } catch (_err) {}
@@ -233,6 +249,8 @@ function escapeHtml(str) {
       const data = await res.json();
       lastStatus = data;
       updateHeaderStatus(data);
+
+      const src = data.telemetry_source || data.active_source || "none";
 
       // AI Capture page
       if (PATH.startsWith("/ai-capture")) {
@@ -256,7 +274,7 @@ function escapeHtml(str) {
         if (modelStrip) modelStrip.textContent = data.model_mode || "No AI Model Loaded";
         if (fpsStrip) {
           fpsStrip.textContent = data.rtmp_live
-            ? `Conf ≥ ${(data.conf_threshold || 0.7).toFixed(2)} · ${data.fps} FPS`
+            ? `Conf ≥ ${(data.conf_threshold || 0.35).toFixed(2)} · ${data.fps} FPS`
             : "Stream Disconnected · 0 FPS";
         }
 
@@ -289,8 +307,12 @@ function escapeHtml(str) {
 
       // Map page
       if (PATH.startsWith("/map")) {
-        updateDroneOnMap(data.gps_connected, data.drone_gps, data.telemetry_source);
+        updateDroneOnMap(data.gps_connected, data.drone_gps, src);
         updateMapTelemetryControls(data);
+        if ((data.pin_count || 0) !== lastPinCount) {
+          lastPinCount = data.pin_count || 0;
+          refreshMapPins();
+        }
       }
 
       // Settings page
@@ -320,7 +342,7 @@ function escapeHtml(str) {
         const gpsCardSub = document.getElementById("settings-gps-sub");
         const settingsStopBtn = document.getElementById("settings-stop-replay-btn");
         const settingsReleaseBtn = document.getElementById("settings-release-lock-btn");
-        const srcLabel = data.telemetry_source_label || "Disconnected";
+        const srcLabel = data.telemetry_source_label || (src !== "none" ? src : "Disconnected");
 
         if (gpsCardText && gpsCardSub) {
           if (data.gps_connected && data.drone_gps) {
@@ -338,7 +360,7 @@ function escapeHtml(str) {
           else settingsStopBtn.setAttribute("hidden", "");
         }
         if (settingsReleaseBtn) {
-          if (data.telemetry_source && data.telemetry_source !== "none") settingsReleaseBtn.removeAttribute("hidden");
+          if (src && src !== "none") settingsReleaseBtn.removeAttribute("hidden");
           else settingsReleaseBtn.setAttribute("hidden", "");
         }
       }
@@ -434,8 +456,9 @@ function escapeHtml(str) {
     const gpsText = item.lat !== null && item.lat !== undefined && item.lon !== null && item.lon !== undefined
       ? ` · GPS ${Number(item.lat).toFixed(5)}, ${Number(item.lon).toFixed(5)}`
       : " · No GPS";
-    const confText = item.confidence !== null && item.confidence !== undefined ? ` (${Number(item.confidence).toFixed(2)})` : "";
-    if (metaEl) metaEl.textContent = `${item.filename} · ${item.class}${confText}${gpsText}`;
+    const metricLabel = formatItemBadge(item, "");
+    const metricText = metricLabel ? ` (${metricLabel})` : "";
+    if (metaEl) metaEl.textContent = `${item.filename} · ${item.class}${metricText}${gpsText}`;
     if (timeEl) timeEl.textContent = item.timestamp || item.time_label || "";
   }
 
@@ -467,13 +490,19 @@ function escapeHtml(str) {
           : "thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs";
         btn.onclick = () => selectGalleryItem(item, btn);
 
-        const confBadge = item.confidence !== null && item.confidence !== undefined ? Number(item.confidence).toFixed(2) : "MANUAL";
+        const confBadge = formatItemBadge(item, "MANUAL");
+        const isPinned = item.source === "auto" && item.lat !== null && item.lat !== undefined && item.lon !== null && item.lon !== undefined;
+        const pinBadge = isPinned
+          ? `<span class="font-mono text-mono-sm absolute top-1 left-1 px-1 rounded-sm bg-live text-light-on-primary">PIN</span>`
+          : "";
+
         btn.innerHTML =
           `<div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">` +
           `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.filename)}" class="w-full h-full object-cover">` +
-          `<span class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">${confBadge}</span>` +
+          pinBadge +
+          `<span class="font-mono text-mono-sm absolute bottom-1 right-1 px-gutter-xs rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">${escapeHtml(confBadge)}</span>` +
           `</div>` +
-          `<div class="flex items-center gap-gutter-xs"><span class="w-2 h-2 rounded-full ${style.bg} shrink-0"></span><span class="font-title text-title-sm text-light-on-surface truncate">${escapeHtml(item.class)}</span></div>` +
+          `<div class="flex items-center gap-gutter-xs"><span class="w-2 h-2 rounded-full ${style.bg} shrink-0" style="background-color:${style.hex}"></span><span class="font-title text-title-sm text-light-on-surface truncate">${escapeHtml(item.class)}</span></div>` +
           `<span class="font-mono text-mono-sm text-light-on-surface-variant truncate">${escapeHtml(item.filename)}</span>`;
         grid.appendChild(btn);
         if (idx === 0) selectGalleryItem(item, btn);
@@ -513,9 +542,12 @@ function escapeHtml(str) {
     const autoPinBtn = document.getElementById("map-autopin-btn");
     const trackLabel = document.getElementById("map-track-label");
 
-    const src = data.telemetry_source || "none";
+    const src = data.telemetry_source || data.active_source || "none";
+    const replayIdx = data.replay_index ?? (data.replay_progress ? data.replay_progress.index : 0);
+    const replayTot = data.replay_total ?? (data.replay_progress ? data.replay_progress.total : 0);
+
     if (srcPill) {
-      srcPill.textContent = `Source: ${data.telemetry_source_label || "Disconnected"}`;
+      srcPill.textContent = `Source: ${data.telemetry_source_label || (src !== "none" ? src : "Disconnected")}`;
       srcPill.className = `font-mono text-mono-sm px-gutter-sm py-0.5 rounded border ${
         src === "replay"
           ? "bg-landslide/20 text-landslide border-landslide"
@@ -543,7 +575,7 @@ function escapeHtml(str) {
     }
     if (trackLabel) {
       trackLabel.textContent = data.track_loaded
-        ? `Track: ${data.track_filename} (${data.track_point_count} pts)${data.replay_active ? ` · ${data.replay_index}/${data.replay_total}` : ""}`
+        ? `Track: ${data.track_filename} (${data.track_point_count} pts)${data.replay_active ? ` · ${replayIdx}/${replayTot}` : ""}`
         : "No Neo/DJI track loaded";
     }
   }
@@ -675,15 +707,27 @@ function escapeHtml(str) {
       marker.addListener("click", () => {
         if (!activeInfoWindow) activeInfoWindow = new google.maps.InfoWindow();
         const safeId = escapeHtml(p.id);
+        const photoHtml = p.photo
+          ? `<a href="/gallery" style="display:block; margin:6px 0;"><img src="/captures/auto/${encodeURIComponent(p.photo)}" alt="${escapeHtml(p.class)}" style="width:185px; height:104px; object-fit:cover; border-radius:4px; border:1px solid #CBD5E1;"></a>`
+          : "";
+        const covHtml = p.coverage_pct !== null && p.coverage_pct !== undefined
+          ? `<div style="font-size:12px; color:#45464D;">Mask Area: ${Number(p.coverage_pct).toFixed(1)}%</div>`
+          : "";
+
         activeInfoWindow.setContent(
-          `<div style="font-family: 'Instrument Sans', sans-serif; color:#0F172A; min-width:185px;">` +
+          `<div style="font-family: 'Instrument Sans', sans-serif; color:#0F172A; min-width:190px;">` +
             `<div style="font-weight:700; margin-bottom:4px;">${escapeHtml(p.class)}</div>` +
+            photoHtml +
             `<div style="font-size:12px; color:#45464D;">Source: ${escapeHtml(p.source)}</div>` +
+            covHtml +
             `<div style="font-size:12px; color:#45464D;">Coords: ${Number(p.lat).toFixed(5)}, ${Number(p.lon).toFixed(5)}</div>` +
             (p.alt !== null && p.alt !== undefined ? `<div style="font-size:12px; color:#45464D;">Alt: ${Number(p.alt).toFixed(1)} m</div>` : "") +
             `<div style="font-size:12px; color:#45464D;">Time: ${escapeHtml(p.timestamp || "")}</div>` +
             (p.notes ? `<div style="font-size:12px; margin-top:4px;">Notes: ${escapeHtml(p.notes)}</div>` : "") +
-            `<button type="button" onclick="window.deleteMapPin('${safeId}')" style="margin-top:8px; padding:4px 8px; background:#EF4444; color:#fff; border:none; border-radius:4px; font-size:12px; cursor:pointer;">Delete Pin</button>` +
+            `<div style="display:flex; gap:6px; margin-top:8px;">` +
+              (p.photo ? `<a href="/gallery" style="padding:4px 8px; background:#0F172A; color:#fff; border-radius:4px; font-size:12px; text-decoration:none;">View in Gallery</a>` : "") +
+              `<button type="button" onclick="window.deleteMapPin('${safeId}')" style="padding:4px 8px; background:#EF4444; color:#fff; border:none; border-radius:4px; font-size:12px; cursor:pointer;">Delete</button>` +
+            `</div>` +
           `</div>`
         );
         activeInfoWindow.open(gMap, marker);
@@ -779,7 +823,13 @@ function escapeHtml(str) {
 
     refreshMapPins();
     refreshImportedTrack();
-    if (lastStatus) updateDroneOnMap(lastStatus.gps_connected, lastStatus.drone_gps, lastStatus.telemetry_source);
+    if (lastStatus) {
+      updateDroneOnMap(
+        lastStatus.gps_connected,
+        lastStatus.drone_gps,
+        lastStatus.telemetry_source || lastStatus.active_source || "none"
+      );
+    }
   };
 
   function initMapPage() {
@@ -914,7 +964,7 @@ function escapeHtml(str) {
       const modelSub = document.getElementById("settings-model-sub");
       if (modelText) {
         modelText.textContent = info.model_loaded
-          ? `${info.model_name} (${info.model_file} · Conf ≥ ${(info.conf_threshold || 0.7).toFixed(2)})`
+          ? `${info.model_name} (${info.model_file} · Conf ≥ ${(info.conf_threshold || 0.35).toFixed(2)})`
           : "No AI Model Found";
       }
       if (modelSub) {

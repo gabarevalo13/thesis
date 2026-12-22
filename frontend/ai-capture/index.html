@@ -12,6 +12,7 @@
         extend: {
           colors: {
             'collapsed': '#EF4444', 'flooded': '#0EA5E9', 'landslide': '#F59E0B', 'landslide-container': '#78350F',
+            'survivor': '#EC4899', 'debris': '#A855F7', 'passable': '#10B981',
             'live': '#047857', 'live-container': '#ECFDF5', 'tactical-map': '#0B1220', 'tactical-map-surface': '#131D31',
             'tactical-map-border': '#1E2D45', 'on-tactical-map': '#E2E8F0', 'on-tactical-map-muted': '#94A3B8',
             'light-primary': '#0F172A', 'light-on-primary': '#FFFFFF', 'light-primary-container': '#131B2E',
@@ -141,7 +142,7 @@
         <div class="flex items-center gap-gutter-sm shrink-0">
           <label class="inline-flex items-center gap-gutter-xs px-gutter-sm py-gutter-xs rounded hover:bg-light-surface-container-low cursor-pointer">
             <input id="hide-boxes-toggle" type="checkbox" onchange="toggleBoxes()" class="rounded-sm border-light-outline text-light-primary">
-            <span class="font-label text-label-lg text-light-on-surface">Hide Boxes</span>
+            <span class="font-label text-label-lg text-light-on-surface">Hide Overlays</span>
           </label>
 
           <button id="capture-photo-btn" type="button" onclick="capturePhoto()" class="inline-flex items-center gap-gutter-xs px-gutter-md py-gutter-sm rounded bg-light-primary text-light-on-primary font-label text-label-lg hover:bg-light-primary-container">
@@ -158,6 +159,18 @@
             Stream Offline
           </span>
         </div>
+      </div>
+
+      <!-- Segmentation Class Legend Strip -->
+      <div class="shrink-0 px-gutter-lg py-1.5 bg-light-surface-container-low border-b border-light-outline-variant flex flex-wrap items-center gap-gutter-md">
+        <span class="font-label text-label-sm uppercase text-light-on-surface-variant">Auto-Pin:</span>
+        <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-flooded"></span><span class="font-body text-body-sm text-light-on-surface">Flood</span></div>
+        <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-landslide"></span><span class="font-body text-body-sm text-light-on-surface">Landslide</span></div>
+        <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-collapsed"></span><span class="font-body text-body-sm text-light-on-surface">Damaged House</span></div>
+        <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-survivor"></span><span class="font-body text-body-sm text-light-on-surface">Human Survivor</span></div>
+        <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-debris"></span><span class="font-body text-body-sm text-light-on-surface">Debris Hazard</span></div>
+        <span class="w-px h-3 bg-light-outline-variant"></span>
+        <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-passable"></span><span class="font-body text-body-sm text-light-on-surface-variant">Passable Road (Overlay Only)</span></div>
       </div>
 
       <!-- Non-blocking No-AI-Model Banner -->

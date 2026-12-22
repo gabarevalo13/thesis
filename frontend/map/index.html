@@ -12,6 +12,7 @@
         extend: {
           colors: {
             'collapsed': '#EF4444', 'flooded': '#0EA5E9', 'landslide': '#F59E0B', 'landslide-container': '#78350F',
+            'survivor': '#EC4899', 'debris': '#A855F7',
             'live': '#047857', 'live-container': '#ECFDF5', 'tactical-map': '#0B1220', 'tactical-map-surface': '#131D31',
             'tactical-map-border': '#1E2D45', 'on-tactical-map': '#E2E8F0', 'on-tactical-map-muted': '#94A3B8',
             'light-primary': '#0F172A', 'light-on-primary': '#FFFFFF', 'light-secondary': '#006398',
@@ -201,11 +202,13 @@
           </p>
         </div>
 
-        <!-- Legend (Disasters + Auto-Track Pins) -->
+        <!-- Legend (All 5 Auto-Pinned Classes + Track) -->
         <div class="absolute bottom-3 left-3 z-10 inline-flex flex-wrap items-center gap-gutter-md px-gutter-md py-gutter-sm rounded-md bg-tactical-map-surface/95 border border-tactical-map-border shadow-md">
           <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-flooded"></span><span class="font-body text-body-sm text-on-tactical-map">Flood</span></div>
           <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-landslide"></span><span class="font-body text-body-sm text-on-tactical-map">Landslide</span></div>
           <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-collapsed"></span><span class="font-body text-body-sm text-on-tactical-map">Damaged House</span></div>
+          <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-survivor"></span><span class="font-body text-body-sm text-on-tactical-map">Human Survivor</span></div>
+          <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-debris"></span><span class="font-body text-body-sm text-on-tactical-map">Debris Hazard</span></div>
           <span class="w-px h-3 bg-tactical-map-border"></span>
           <div class="inline-flex items-center gap-gutter-xs"><span class="w-2.5 h-2.5 rounded-full bg-live"></span><span class="font-body text-body-sm text-on-tactical-map">Track Start</span></div>
           <div class="inline-flex items-center gap-gutter-xs"><span class="w-4 border-t-2 border-dashed border-landslide"></span><span class="font-body text-body-sm text-on-tactical-map">Imported Track</span></div>
@@ -213,11 +216,13 @@
 
         <!-- Manual Pinning & Map Controls -->
         <div class="absolute bottom-3 right-3 z-20 flex items-end gap-gutter-sm">
-          <div id="pin-menu" hidden class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-sm shadow-lg flex flex-col gap-gutter-xs w-48">
+          <div id="pin-menu" hidden class="bg-light-surface-container-lowest border border-light-outline-variant rounded-md p-gutter-sm shadow-lg flex flex-col gap-gutter-xs w-52">
             <span class="font-label text-label-md uppercase text-light-on-surface-variant px-gutter-xs">Select Disaster to Pin</span>
             <button type="button" onclick="setPinMode('Flood')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left"><span class="w-2.5 h-2.5 rounded-full bg-flooded"></span><span class="font-label text-label-lg text-light-on-surface">Flood</span></button>
             <button type="button" onclick="setPinMode('Landslide')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left"><span class="w-2.5 h-2.5 rounded-full bg-landslide"></span><span class="font-label text-label-lg text-light-on-surface">Landslide</span></button>
             <button type="button" onclick="setPinMode('Damaged House')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left"><span class="w-2.5 h-2.5 rounded-full bg-collapsed"></span><span class="font-label text-label-lg text-light-on-surface">Damaged House</span></button>
+            <button type="button" onclick="setPinMode('Human Survivor')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left"><span class="w-2.5 h-2.5 rounded-full bg-survivor"></span><span class="font-label text-label-lg text-light-on-surface">Human Survivor</span></button>
+            <button type="button" onclick="setPinMode('Debris Hazard')" class="flex items-center gap-gutter-sm px-gutter-sm py-gutter-xs rounded-sm hover:bg-light-surface-container-low text-left"><span class="w-2.5 h-2.5 rounded-full bg-debris"></span><span class="font-label text-label-lg text-light-on-surface">Debris Hazard</span></button>
           </div>
 
           <div class="flex flex-col gap-gutter-sm">

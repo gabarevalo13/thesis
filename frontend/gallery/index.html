@@ -12,6 +12,7 @@
         extend: {
           colors: {
             'collapsed': '#EF4444', 'flooded': '#0EA5E9', 'landslide': '#F59E0B', 'landslide-container': '#78350F',
+            'survivor': '#EC4899', 'debris': '#A855F7',
             'live': '#047857', 'live-container': '#ECFDF5', 'tactical-map': '#0B1220', 'tactical-map-surface': '#131D31',
             'tactical-map-border': '#1E2D45', 'on-tactical-map': '#E2E8F0', 'on-tactical-map-muted': '#94A3B8',
             'light-primary': '#0F172A', 'light-on-primary': '#FFFFFF', 'light-secondary': '#006398',
@@ -134,7 +135,7 @@
           <h1 id="gallery-heading" class="font-title text-headline-md text-light-on-surface">Captured Dataset Gallery (0/0 frames)</h1>
           <select id="sort-select" onchange="sortGallery(this.value)" class="rounded bg-light-surface-container-lowest border border-light-outline-variant text-body-sm font-body text-light-on-surface py-1 px-gutter-md">
             <option value="newest">Sort: Newest</option>
-            <option value="confidence">Sort: Confidence</option>
+            <option value="confidence">Sort: Confidence / Area</option>
           </select>
         </div>
 
@@ -143,6 +144,8 @@
           <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Flood', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Flood</button>
           <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Landslide', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Landslide</button>
           <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Damaged House', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Damaged House</button>
+          <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Human Survivor', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Human Survivor</button>
+          <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Debris Hazard', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Debris Hazard</button>
           <button type="button" role="tab" aria-selected="false" onclick="filterGallery('Manual Capture', this)" class="filter-tab px-gutter-md py-gutter-xs rounded-full bg-light-surface-container-lowest text-light-on-surface border border-light-outline-variant hover:bg-light-surface-container-low font-label text-label-lg">Manual Capture</button>
         </div>
       </header>
