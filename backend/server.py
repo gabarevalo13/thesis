@@ -145,7 +145,7 @@ stream_manager = StreamManager(
     captures_dir=initial_captures_dir,
     yolo_engine=yolo_engine,
     auto_conf_threshold=0.75,
-    auto_cooldown_sec=3.0,
+    auto_cooldown_sec=12.0,
 )
 
 # Single-active-source telemetry manager (MSDK V4 | Phone Web GPS | Neo/DJI Log Replay)
@@ -177,6 +177,24 @@ ASSETS_DIR = FRONTEND_DIR / "assets"
 if ASSETS_DIR.exists():
     app.mount("/assets", StaticFiles(directory=str(ASSETS_DIR)), name="assets")
 app.mount("/js", StaticFiles(directory=str(FRONTEND_DIR / "js")), name="js")
+
+CSS_DIR = FRONTEND_DIR / "css"
+FONTS_DIR = FRONTEND_DIR / "fonts"
+CSS_DIR.mkdir(parents=True, exist_ok=True)
+FONTS_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/css", StaticFiles(directory=str(CSS_DIR)), name="css")
+app.mount("/fonts", StaticFiles(directory=str(FONTS_DIR)), name="fonts")
+
+
+VENDOR_DIR = FRONTEND_DIR / "vendor"
+TILES_DIR = FRONTEND_DIR / "tiles"
+DATA_DIR = FRONTEND_DIR / "data"
+for _d in (VENDOR_DIR, TILES_DIR, DATA_DIR):
+    _d.mkdir(parents=True, exist_ok=True)
+
+app.mount("/vendor", StaticFiles(directory=str(VENDOR_DIR)), name="vendor")
+app.mount("/tiles", StaticFiles(directory=str(TILES_DIR)), name="tiles")
+app.mount("/data", StaticFiles(directory=str(DATA_DIR)), name="data")
 
 
 # Dynamic capture file serving (supports changing capture_dir in Settings at runtime)
@@ -233,7 +251,7 @@ def _mjpeg_generator(boxes: bool, scale: float):
                 b"--frame\r\n"
                 b"Content-Type: image/jpeg\r\n\r\n" + jpeg + b"\r\n"
             )
-        time.sleep(0.05)
+        time.sleep(0.04)
 
 
 @app.get("/api/stream/video")
@@ -245,6 +263,15 @@ async def api_stream_video(
         _mjpeg_generator(boxes=(boxes != 0), scale=scale),
         media_type="multipart/x-mixed-replace; boundary=frame",
     )
+
+
+@app.get("/api/health")
+async def api_health() -> dict:
+    return {
+        "status": "ok",
+        "ready": True,
+        "model_loaded": yolo_engine.model_loaded,
+    }
 
 
 @app.get("/api/status")
@@ -342,15 +369,7 @@ async def api_get_gps() -> dict:
     return telemetry_manager.get_status_fields()
 
 
-# Capture Photo & Record Video
-@app.post("/api/capture/photo")
-async def api_capture_photo() -> dict:
-    result = stream_manager.capture_manual_photo()
-    if result.get("status") == "error":
-        raise HTTPException(status_code=409, detail=result["error"])
-    return result
-
-
+# Record Video (manual photo capture removed; AI handles unique disaster captures)
 @app.post("/api/capture/record/toggle")
 async def api_toggle_record() -> dict:
     result = stream_manager.toggle_recording()
@@ -373,7 +392,7 @@ async def api_gallery(
     }
 
 
-# Manual & Auto Disaster Pins
+# Disaster Pins
 class ManualPinRequest(BaseModel):
     pin_class: str
     lat: float
@@ -525,7 +544,7 @@ async def api_export_mission() -> dict:
         if track_summary.get("points"):
             zf.writestr("imported_track.json", json.dumps(track_summary, indent=2))
 
-        for sub in ("auto", "manual", "videos"):
+        for sub in ("auto", "videos"):
             folder = captures_root / sub
             if folder.exists():
                 for file_path in folder.iterdir():

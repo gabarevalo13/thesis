@@ -16,6 +16,7 @@
 
   let currentFilter = "all";
   let currentSort = "newest";
+  let requestedPhoto = new URLSearchParams(window.location.search).get("photo");
   let lastStatus = null;
   let lastPinCount = -1;
 
@@ -27,16 +28,17 @@
   let importedTrackLine = null;
   let cachedTrackPoints = [];
   let pinMarkers = new Map();
+  let pinDataMap = new Map();
   let activePinClass = null;
   let activeInfoWindow = null;
 
-function escapeHtml(str) {
-    return String(str ?? "")
-      .replace(/&/g, "\u0026amp;")
-      .replace(/</g, "\u0026lt;")
-      .replace(/>/g, "\u0026gt;")
-      .replace(/"/g, "\u0026quot;")
-      .replace(/'/g, "\u0026#39;");
+  function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "\u0026amp;")
+    .replace(/</g, "\u0026lt;")
+    .replace(/>/g, "\u0026gt;")
+    .replace(/"/g, "\u0026quot;")
+    .replace(/'/g, "\u0026#39;");
   }
 
   function pinStyle(cls) {
@@ -54,14 +56,14 @@ function escapeHtml(str) {
     return { hex: "#64748B", bg: "bg-light-outline" };
   }
 
-  function formatItemBadge(item, manualFallback) {
+  function formatItemBadge(item, fallback) {
     if (item.is_semantic && item.coverage_pct !== null && item.coverage_pct !== undefined) {
       return `${Number(item.coverage_pct).toFixed(1)}%`;
     }
     if (item.confidence !== null && item.confidence !== undefined) {
       return Number(item.confidence).toFixed(2);
     }
-    return manualFallback;
+    return fallback;
   }
 
   function setMapFeedback(msg, isError) {
@@ -233,8 +235,9 @@ function escapeHtml(str) {
       }
 
       grid.innerHTML = items.slice(0, 6).map((item) => {
-        const badge = formatItemBadge(item, "MAN");
-        return `<a href="/gallery" class="relative rounded-sm overflow-hidden bg-tactical-map border border-tactical-map-border h-16">` +
+        const badge = formatItemBadge(item, "AUTO");
+        const targetUrl = `/gallery?photo=${encodeURIComponent(item.filename)}`;
+        return `<a href="${escapeHtml(targetUrl)}" class="relative rounded-sm overflow-hidden bg-tactical-map border border-tactical-map-border h-16">` +
           `<img src="${escapeHtml(item.url)}" alt="${escapeHtml(item.filename)}" class="w-full h-full object-cover">` +
           `<span class="font-mono text-mono-sm absolute bottom-0.5 right-0.5 px-1 rounded-sm bg-tactical-map/90 text-on-tactical-map tabular-nums">${escapeHtml(badge)}</span>` +
           `</a>`;
@@ -395,25 +398,12 @@ function escapeHtml(str) {
       if (mainImg) mainImg.src = `/api/stream/video?boxes=${checked ? 0 : 1}&t=${Date.now()}`;
     };
 
-    window.capturePhoto = async function () {
-      try {
-        const res = await fetch("/api/capture/photo", { method: "POST" });
-        const data = await res.json();
-        if (!res.ok) return showFeedback(data.detail || "Cannot capture: no live stream.", true);
-        showFeedback(`Saved ${data.filename}`, false);
-        refreshStatus();
-        refreshMiniGallery();
-      } catch (_err) {
-        showFeedback("Capture request failed.", true);
-      }
-    };
-
     window.toggleRecord = async function () {
       try {
         const res = await fetch("/api/capture/record/toggle", { method: "POST" });
         const data = await res.json();
         if (!res.ok) return showFeedback(data.detail || "Cannot record: no live stream.", true);
-        showFeedback(data.recording ? `Recording ${data.filename}...` : `Saved video ${data.filename}`, false);
+        showFeedback(data.recording ? `Recording ${data.filename} (${data.fps || 20} FPS)...` : `Saved video ${data.filename}`, false);
         refreshStatus();
       } catch (_err) {
         showFeedback("Recording request failed.", true);
@@ -455,7 +445,7 @@ function escapeHtml(str) {
     }
     const gpsText = item.lat !== null && item.lat !== undefined && item.lon !== null && item.lon !== undefined
       ? ` · GPS ${Number(item.lat).toFixed(5)}, ${Number(item.lon).toFixed(5)}`
-      : " · No GPS";
+      : " · GPS Pending";
     const metricLabel = formatItemBadge(item, "");
     const metricText = metricLabel ? ` (${metricLabel})` : "";
     if (metaEl) metaEl.textContent = `${item.filename} · ${item.class}${metricText}${gpsText}`;
@@ -476,25 +466,39 @@ function escapeHtml(str) {
 
       grid.innerHTML = "";
       if (items.length === 0) {
-        grid.innerHTML = '<div class="col-span-2 flex flex-col items-center justify-center p-gutter-xl rounded-md border border-dashed border-light-outline-variant text-center text-light-on-surface-variant text-body-sm">No captured photos yet. Connect a DJI RTMP stream and capture frames in AI Capture.</div>';
+        grid.innerHTML = '<div class="col-span-2 flex flex-col items-center justify-center p-gutter-xl rounded-md border border-dashed border-light-outline-variant text-center text-light-on-surface-variant text-body-sm">No captured photos yet. Connect a DJI RTMP stream so AI Capture can automatically save unique disaster detections.</div>';
         selectGalleryItem(null, null);
+        requestedPhoto = null;
         return;
+      }
+
+      let targetIdx = 0;
+      if (requestedPhoto) {
+        const matchIdx = items.findIndex(
+          (item) =>
+            item.filename === requestedPhoto ||
+            (item.url &&
+              (item.url.endsWith(`/${requestedPhoto}`) ||
+                item.url.endsWith(`/${encodeURIComponent(requestedPhoto)}`)))
+        );
+        if (matchIdx >= 0) targetIdx = matchIdx;
       }
 
       items.forEach((item, idx) => {
         const style = pinStyle(item.class);
+        const isSelected = idx === targetIdx;
         const btn = document.createElement("button");
         btn.type = "button";
-        btn.className = idx === 0
+        btn.className = isSelected
           ? "thumb-card text-left rounded-md border-2 border-light-primary p-gutter-xs bg-light-surface-container-lowest flex flex-col gap-gutter-xs"
           : "thumb-card text-left rounded-md border border-light-outline-variant p-gutter-xs bg-light-surface-container-lowest hover:border-light-primary flex flex-col gap-gutter-xs";
         btn.onclick = () => selectGalleryItem(item, btn);
 
-        const confBadge = formatItemBadge(item, "MANUAL");
-        const isPinned = item.source === "auto" && item.lat !== null && item.lat !== undefined && item.lon !== null && item.lon !== undefined;
-        const pinBadge = isPinned
+        const confBadge = formatItemBadge(item, "AUTO");
+        const hasGps = item.lat !== null && item.lat !== undefined && item.lon !== null && item.lon !== undefined;
+        const pinBadge = hasGps
           ? `<span class="font-mono text-mono-sm absolute top-1 left-1 px-1 rounded-sm bg-live text-light-on-primary">PIN</span>`
-          : "";
+          : `<span class="font-mono text-mono-sm absolute top-1 left-1 px-1 rounded-sm bg-landslide text-light-on-primary">NO GPS</span>`;
 
         btn.innerHTML =
           `<div class="relative h-14 rounded-sm overflow-hidden bg-tactical-map">` +
@@ -505,8 +509,17 @@ function escapeHtml(str) {
           `<div class="flex items-center gap-gutter-xs"><span class="w-2 h-2 rounded-full ${style.bg} shrink-0" style="background-color:${style.hex}"></span><span class="font-title text-title-sm text-light-on-surface truncate">${escapeHtml(item.class)}</span></div>` +
           `<span class="font-mono text-mono-sm text-light-on-surface-variant truncate">${escapeHtml(item.filename)}</span>`;
         grid.appendChild(btn);
-        if (idx === 0) selectGalleryItem(item, btn);
+
+        if (isSelected) {
+          selectGalleryItem(item, btn);
+          if (requestedPhoto) {
+            btn.scrollIntoView({ behavior: "smooth", block: "nearest" });
+          }
+        }
       });
+
+      // Consume the URL deep-link once so subsequent filter/sort clicks select index 0
+      requestedPhoto = null;
     } catch (_err) {}
   }
 
@@ -674,7 +687,12 @@ function escapeHtml(str) {
 
   function renderGoogleMapPins(pins) {
     const counter = document.getElementById("pin-counter");
-    if (counter) counter.textContent = `${pins.length} Pins Active`;
+    const pendingCount = pins.filter((p) => p.lat === null || p.lat === undefined || p.lon === null || p.lon === undefined).length;
+    if (counter) {
+      counter.textContent = pendingCount > 0
+        ? `${pins.length} Pins (${pendingCount} No GPS)`
+        : `${pins.length} Pins Active`;
+    }
     if (!gMap || typeof google === "undefined" || !google.maps) return;
 
     const activeIds = new Set(pins.map((p) => p.id));
@@ -682,12 +700,19 @@ function escapeHtml(str) {
       if (!activeIds.has(id)) {
         marker.setMap(null);
         pinMarkers.delete(id);
+        pinDataMap.delete(id);
       }
     }
 
     pins.forEach((p) => {
       if (p.lat === null || p.lat === undefined || p.lon === null || p.lon === undefined) return;
-      if (pinMarkers.has(p.id)) return;
+      pinDataMap.set(p.id, p);
+      if (pinMarkers.has(p.id)) {
+        const existingMarker = pinMarkers.get(p.id);
+        existingMarker.setPosition({ lat: Number(p.lat), lng: Number(p.lon) });
+        existingMarker.setTitle(`${p.class} (${p.source})`);
+        return;
+      }
 
       const style = pinStyle(p.class);
       const marker = new google.maps.Marker({
@@ -705,27 +730,29 @@ function escapeHtml(str) {
       });
 
       marker.addListener("click", () => {
+        const pin = pinDataMap.get(p.id) || p;
         if (!activeInfoWindow) activeInfoWindow = new google.maps.InfoWindow();
-        const safeId = escapeHtml(p.id);
-        const photoHtml = p.photo
-          ? `<a href="/gallery" style="display:block; margin:6px 0;"><img src="/captures/auto/${encodeURIComponent(p.photo)}" alt="${escapeHtml(p.class)}" style="width:185px; height:104px; object-fit:cover; border-radius:4px; border:1px solid #CBD5E1;"></a>`
+        const safeId = escapeHtml(pin.id);
+        const galleryUrl = pin.photo ? `/gallery?photo=${encodeURIComponent(pin.photo)}` : "/gallery";
+        const photoHtml = pin.photo
+          ? `<a href="${escapeHtml(galleryUrl)}" style="display:block; margin:6px 0;"><img src="/captures/auto/${encodeURIComponent(pin.photo)}" alt="${escapeHtml(pin.class)}" style="width:185px; height:104px; object-fit:cover; border-radius:4px; border:1px solid #CBD5E1;"></a>`
           : "";
-        const covHtml = p.coverage_pct !== null && p.coverage_pct !== undefined
-          ? `<div style="font-size:12px; color:#45464D;">Mask Area: ${Number(p.coverage_pct).toFixed(1)}%</div>`
+        const covHtml = pin.coverage_pct !== null && pin.coverage_pct !== undefined
+          ? `<div style="font-size:12px; color:#45464D;">Mask Area: ${Number(pin.coverage_pct).toFixed(1)}%</div>`
           : "";
 
         activeInfoWindow.setContent(
           `<div style="font-family: 'Instrument Sans', sans-serif; color:#0F172A; min-width:190px;">` +
-            `<div style="font-weight:700; margin-bottom:4px;">${escapeHtml(p.class)}</div>` +
+            `<div style="font-weight:700; margin-bottom:4px;">${escapeHtml(pin.class)}</div>` +
             photoHtml +
-            `<div style="font-size:12px; color:#45464D;">Source: ${escapeHtml(p.source)}</div>` +
+            `<div style="font-size:12px; color:#45464D;">Source: ${escapeHtml(pin.source)}</div>` +
             covHtml +
-            `<div style="font-size:12px; color:#45464D;">Coords: ${Number(p.lat).toFixed(5)}, ${Number(p.lon).toFixed(5)}</div>` +
-            (p.alt !== null && p.alt !== undefined ? `<div style="font-size:12px; color:#45464D;">Alt: ${Number(p.alt).toFixed(1)} m</div>` : "") +
-            `<div style="font-size:12px; color:#45464D;">Time: ${escapeHtml(p.timestamp || "")}</div>` +
-            (p.notes ? `<div style="font-size:12px; margin-top:4px;">Notes: ${escapeHtml(p.notes)}</div>` : "") +
+            `<div style="font-size:12px; color:#45464D;">Coords: ${Number(pin.lat).toFixed(5)}, ${Number(pin.lon).toFixed(5)}</div>` +
+            (pin.alt !== null && pin.alt !== undefined ? `<div style="font-size:12px; color:#45464D;">Alt: ${Number(pin.alt).toFixed(1)} m</div>` : "") +
+            `<div style="font-size:12px; color:#45464D;">Time: ${escapeHtml(pin.timestamp || "")}</div>` +
+            (pin.notes ? `<div style="font-size:12px; margin-top:4px;">Notes: ${escapeHtml(pin.notes)}</div>` : "") +
             `<div style="display:flex; gap:6px; margin-top:8px;">` +
-              (p.photo ? `<a href="/gallery" style="padding:4px 8px; background:#0F172A; color:#fff; border-radius:4px; font-size:12px; text-decoration:none;">View in Gallery</a>` : "") +
+              (pin.photo ? `<a href="${escapeHtml(galleryUrl)}" style="padding:4px 8px; background:#0F172A; color:#fff; border-radius:4px; font-size:12px; text-decoration:none;">View in Gallery</a>` : "") +
               `<button type="button" onclick="window.deleteMapPin('${safeId}')" style="padding:4px 8px; background:#EF4444; color:#fff; border:none; border-radius:4px; font-size:12px; cursor:pointer;">Delete</button>` +
             `</div>` +
           `</div>`
@@ -860,11 +887,12 @@ function escapeHtml(str) {
           if (activeInfoWindow) activeInfoWindow.close();
           await refreshMapPins();
           refreshStatus();
+          refreshMiniGallery();
         }
       } catch (_err) {}
     };
 
-    // Import Neo / DJI log (.SRT / .MP4 / .MOV / .CSV / .JSON / .TXT) + Auto-Pin
+    // Import Neo / DJI log (.SRT / .MP4 / .MOV / .CSV / .JSON / .TXT) + 1:1 GPS Sync
     const fileInput = document.getElementById("telemetry-file-input");
     if (fileInput) {
       fileInput.addEventListener("change", async () => {
@@ -872,8 +900,6 @@ function escapeHtml(str) {
         if (!file) return;
         const form = new FormData();
         form.append("file", file);
-        form.append("auto_pin", "true");
-        form.append("waypoint_interval_sec", "30");
 
         setMapFeedback(`Parsing ${file.name}...`, false);
         try {
@@ -887,7 +913,7 @@ function escapeHtml(str) {
           drawImportedTrack(data.points || []);
           await refreshMapPins();
           setMapFeedback(
-            `Loaded ${data.point_count} pts (${data.duration_sec}s) · +${data.pins_added} auto-pins · ${data.gallery_synced} photos synced`,
+            `Loaded ${data.point_count} pts · ${data.gallery_synced || 0} auto-captures & pins GPS-synced`,
             false
           );
           refreshStatus();
@@ -916,7 +942,7 @@ function escapeHtml(str) {
           setMapFeedback(data.detail || "Cannot start replay.", true);
           return;
         }
-        setMapFeedback(`Replay started at ${speed}x (${data.total_points} pts).`, false);
+        setMapFeedback(`Replay started at ${speed}x (${data.total_points || data.point_count} pts).`, false);
         refreshStatus();
       } catch (_err) {
         setMapFeedback("Failed to start replay.", true);
@@ -928,12 +954,11 @@ function escapeHtml(str) {
         const res = await fetch("/api/telemetry/auto-pin", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ interval_sec: 30, sync_gallery: true }),
         });
         const data = await res.json();
         if (!res.ok) return setMapFeedback(data.detail || "Auto-pin failed.", true);
         await refreshMapPins();
-        setMapFeedback(`Auto-pinned ${data.pins_added} points (${data.gallery_synced} gallery photos synced).`, false);
+        setMapFeedback(`GPS-synced ${data.gallery_synced || 0} un-geotagged auto-captures & pins.`, false);
       } catch (_err) {
         setMapFeedback("Auto-pin request failed.", true);
       }
@@ -964,7 +989,7 @@ function escapeHtml(str) {
       const modelSub = document.getElementById("settings-model-sub");
       if (modelText) {
         modelText.textContent = info.model_loaded
-          ? `${info.model_name} (${info.model_file} · Conf ≥ ${(info.conf_threshold || 0.35).toFixed(2)})`
+          ? `${info.model_mode || info.model_name} · Conf ≥ ${(info.conf_threshold || 0.35).toFixed(2)}`
           : "No AI Model Found";
       }
       if (modelSub) {
@@ -1110,5 +1135,8 @@ function escapeHtml(str) {
     setInterval(refreshStatus, 1000);
     setInterval(refreshSystemInfo, 4000);
     setInterval(refreshMiniGallery, 6000);
+    if (PATH.startsWith("/map")) {
+      setInterval(refreshMapPins, 5000);
+    }
   });
 })();

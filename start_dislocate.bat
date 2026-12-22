@@ -15,7 +15,13 @@ if errorlevel 1 (
     "%~dp0.venv\Scripts\python.exe" -m pip install -r "%~dp0backend\requirements.txt"
 )
 
-:: 3. Verify mediamtx.exe exists before launching
+:: 3. Build offline Tailwind CSS & local fonts automatically on first run
+if not exist "%~dp0frontend\css\dislocate.css" (
+    echo [SETUP] Building offline Tailwind CSS and local fonts...
+    "%~dp0.venv\Scripts\python.exe" "%~dp0scripts\setup_offline_assets.py"
+)
+
+:: 4. Verify mediamtx.exe exists before launching
 if not exist "%~dp0mediamtx\mediamtx.exe" (
     echo [ERROR] mediamtx.exe was not found in "%~dp0mediamtx\"!
     echo Please download the Windows amd64 release from https://github.com and extract mediamtx.exe there.
@@ -23,12 +29,12 @@ if not exist "%~dp0mediamtx\mediamtx.exe" (
     exit /b 1
 )
 
-:: 4. Start MediaMTX in its own window
+:: 5. Start MediaMTX in its own window
 start "MediaMTX (RTMP Server)" cmd /k "cd /d "%~dp0mediamtx" && mediamtx.exe mediamtx.yml"
 
-:: 5. Start DISLOCATE Backend in its own window
+:: 6. Start DISLOCATE Backend in its own window
 start "DISLOCATE Backend" cmd /k "cd /d "%~dp0backend" && "%~dp0.venv\Scripts\python.exe" -m uvicorn server:app --host 0.0.0.0 --port 8000"
 
-:: 6. Wait 3 seconds and open the web UI
-timeout /t 3 /nobreak >nul
-start http://localhost:8000/ai-capture
+:: 7. Poll /api/health until backend + AI model finish loading, then open Settings
+"%~dp0.venv\Scripts\python.exe" "%~dp0scripts\setup_offline_assets.py" --wait-health
+start http://localhost:8000/settings

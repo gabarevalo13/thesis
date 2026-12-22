@@ -1,4 +1,4 @@
-"""Single-active-source GPS telemetry lock, flight log import, replay, and auto-pinning."""
+"""Single-active-source GPS telemetry lock, flight log import, replay, and 1:1 GPS backfill."""
 
 from __future__ import annotations
 
@@ -134,12 +134,7 @@ class TelemetryManager:
             }
 
     def release_lock(self, requesting_source: str | None = None) -> dict[str, Any]:
-        """Release the active source lock.
-
-        If requesting_source is provided (e.g. from /phone-gps), only release when
-        that exact source owns the lock so it can NEVER disconnect another source.
-        If requesting_source is None (from GCS Settings), force-release any lock.
-        """
+        """Release the active source lock."""
         req_src = requesting_source.strip().lower() if requesting_source else None
         stop_replay_needed = False
 
@@ -218,7 +213,7 @@ class TelemetryManager:
             self._replay_index = 0
 
     def import_track_bytes(self, filename: str, raw_bytes: bytes) -> dict[str, Any]:
-        """Parse uploaded DJI .SRT, .CSV, or .JSON/.GEOJSON flight track."""
+        """Parse uploaded DJI .SRT, .CSV, or .JSON/.GEOJSON flight track and sync un-geotagged captures."""
         text = raw_bytes.decode("utf-8", errors="ignore")
         ext = filename.lower().rsplit(".", 1)[-1] if "." in filename else ""
         points: list[dict[str, Any]] = []
@@ -242,10 +237,14 @@ class TelemetryManager:
             self._track_points = points
             self._replay_index = 0
 
+        sync_res = self.auto_pin_from_track()
         return {
             "status": "imported",
             "filename": filename,
             "point_count": len(points),
+            "duration_sec": len(points),
+            "pins_added": sync_res.get("updated", 0),
+            "gallery_synced": sync_res.get("updated", 0),
             "points": points,
         }
 
@@ -344,7 +343,12 @@ class TelemetryManager:
             target=self._replay_loop, args=(speed,), name="telemetry-replay", daemon=True
         )
         self._replay_thread.start()
-        return {"status": "replaying", "active_source": "replay", "point_count": len(self._track_points)}
+        return {
+            "status": "replaying",
+            "active_source": "replay",
+            "point_count": len(self._track_points),
+            "total_points": len(self._track_points),
+        }
 
     def stop_replay(self) -> dict[str, Any]:
         self._replay_stop_event.set()
@@ -385,13 +389,13 @@ class TelemetryManager:
             self._replay_stop_event.wait(interval)
 
     def auto_pin_from_track(self) -> dict[str, Any]:
-        """Backfill un-geotagged gallery photos using imported track points."""
+        """Backfill GPS coordinates in-place onto un-geotagged auto-captures and their linked pins (1:1)."""
         with self._lock:
             points = list(self._track_points)
         if not points:
             raise HTTPException(status_code=400, detail="Import a flight log first.")
-        if not self._list_gallery_cb or not self._update_gallery_gps_cb or not self._add_pin_cb:
-            return {"status": "ok", "updated": 0}
+        if not self._list_gallery_cb or not self._update_gallery_gps_cb:
+            return {"status": "ok", "updated": 0, "pins_added": 0, "gallery_synced": 0}
 
         gallery = self._list_gallery_cb()
         updated = 0
@@ -400,24 +404,17 @@ class TelemetryManager:
                 continue
             pt = points[min(idx, len(points) - 1)]
             filename = item.get("filename", "")
-            if filename:
-                self._update_gallery_gps_cb(filename, pt["lat"], pt["lon"], pt.get("alt"))
-                self._add_pin_cb(
-                    {
-                        "id": f"track_pin_{filename}",
-                        "class": item.get("class", "Manual Capture"),
-                        "confidence": item.get("confidence") or 1.0,
-                        "timestamp": item.get("timestamp") or datetime.now().isoformat(timespec="seconds"),
-                        "source": "track_sync",
-                        "lat": pt["lat"],
-                        "lon": pt["lon"],
-                        "alt": pt.get("alt"),
-                        "photo": filename,
-                    }
-                )
+            if filename and self._update_gallery_gps_cb(
+                filename, pt["lat"], pt["lon"], pt.get("alt")
+            ):
                 updated += 1
 
-        return {"status": "synced", "updated": updated}
+        return {
+            "status": "synced",
+            "updated": updated,
+            "pins_added": updated,
+            "gallery_synced": updated,
+        }
 
 
 def register_telemetry_routes(app: FastAPI, manager: TelemetryManager) -> None:

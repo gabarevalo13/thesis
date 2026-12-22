@@ -77,7 +77,7 @@ class YoloEngine:
         self.model = None
         self.model_loaded = False
         self.model_task = "unknown"
-        self.model_display_name = self.model_path.stem.upper()
+        self.model_display_name = "AI"
         self.model_error: str | None = None
         self.cuda_available = False
         self.device_label = "CPU"
@@ -209,14 +209,13 @@ class YoloEngine:
         in_ch = int(state_dict["semantic_embed.weight"].shape[1])
         semantic_embed = nn.Conv2d(in_ch, num_classes, kernel_size=1)
 
-        # Split checkpoint keys cleanly into the 3 modules
         bb_sd = {k[len("backbone."):]: v for k, v in state_dict.items() if k.startswith("backbone.")}
         sh_sd = {k[len("segmentation_head."):]: v for k, v in state_dict.items() if k.startswith("segmentation_head.")}
         se_sd = {k[len("semantic_embed."):]: v for k, v in state_dict.items() if k.startswith("semantic_embed.")}
 
         bb_res = backbone.load_state_dict(bb_sd, strict=False)
         sh_res = seg_head.load_state_dict(sh_sd, strict=False)
-        se_res = semantic_embed.load_state_dict(se_sd, strict=True)
+        semantic_embed.load_state_dict(se_sd, strict=True)
 
         backbone.to(device).eval()
         seg_head.to(device).eval()
@@ -293,7 +292,7 @@ class YoloEngine:
 
     def _load_model(self) -> None:
         if not self.model_path.exists():
-            self.model_error = f"Model file not found: {self.model_path}"
+            self.model_error = "Configured AI model not found."
             return
 
         try:
@@ -315,8 +314,7 @@ class YoloEngine:
             self.model = YOLO(str(self.model_path))
             self.backend = "yolo"
             self.model_task = str(getattr(self.model, "task", "detect"))
-            stem = self.model_path.stem.upper()
-            self.model_display_name = stem.split("_")[0] if "_" in stem else stem
+            self.model_display_name = "YOLO"
             self.model_loaded = True
             self.model_error = None
         except Exception as exc:
@@ -327,16 +325,21 @@ class YoloEngine:
             print(f"[AI ENGINE ERROR] {exc}", flush=True)
 
     def get_status(self) -> dict[str, Any]:
-        """Return model metadata merged into /api/status and /api/system/info."""
+        """Return model metadata merged into /api/status and /api/system/info (filename hidden)."""
+        task_label = {
+            "semantic": "Semantic Segmentation",
+            "segment": "Instance Segmentation",
+            "detect": "Object Detection",
+        }.get(self.model_task, self.model_task.title())
+
         return {
             "model_name": self.model_display_name or "AI",
-            "model_file": self.model_path.name,
             "model_loaded": self.model_loaded,
             "model_task": self.model_task,
             "model_mode": (
-                f"{self.model_display_name} ({self.model_task}) · {self.model_path.name}"
+                f"{self.model_display_name} ({task_label})"
                 if self.model_loaded
-                else f"Pass-Through ({self.model_error or 'No Model'})"
+                else "Pass-Through (No Model Loaded)"
             ),
             "model_error": self.model_error,
             "conf_threshold": self.conf_threshold,
@@ -368,7 +371,7 @@ class YoloEngine:
         return pts.tolist() if len(pts) >= 3 else []
 
     def _infer_rfdetr_semantic(self, frame: np.ndarray) -> list[dict[str, Any]]:
-        """Run local RF-DETR semantic segmentation and extract per-region masks & boxes."""
+        """Run local RF-DETR semantic segmentation and extract per-region masks, real confidence, & boxes."""
         import torch
         import torch.nn.functional as F
         try:
@@ -409,13 +412,15 @@ class YoloEngine:
                 probs = torch.softmax(logits, dim=1)
                 conf_map, pred_map = probs.max(dim=1)
                 pred_np = pred_map[0].cpu().numpy().astype(np.int32)
-                conf_np = conf_map[0].cpu().numpy()
+                conf_np = conf_map[0].cpu().numpy().astype(np.float32)
                 pred_np[conf_np < self.conf_threshold] = 0
         except Exception as exc:
             print(f"[RFDETR SEMANTIC INFER ERROR] {exc}", flush=True)
             return []
 
-        return self._extract_semantic_detections(pred_np, self._rfdetr_names, w, h)
+        return self._extract_semantic_detections(
+            pred_np, self._rfdetr_names, w, h, conf_map=conf_np
+        )
 
     def _infer_rfdetr_instance(self, frame: np.ndarray) -> list[dict[str, Any]]:
         """Run local RF-DETR instance segmentation and normalize to DISLOCATE detections."""
@@ -502,9 +507,14 @@ class YoloEngine:
         return detections
 
     def _extract_semantic_detections(
-        self, sem_mask_obj: Any, names: dict[int, str], w: int, h: int
+        self,
+        sem_mask_obj: Any,
+        names: dict[int, str],
+        w: int,
+        h: int,
+        conf_map: np.ndarray | None = None,
     ) -> list[dict[str, Any]]:
-        """Convert a (H, W) semantic class map into per-region polygons and bounding boxes."""
+        """Convert a (H, W) semantic class map into per-region polygons, real confidence, and boxes."""
         raw_data = getattr(sem_mask_obj, "data", sem_mask_obj)
         if hasattr(raw_data, "detach"):
             sem_map = raw_data.detach().cpu().numpy()
@@ -519,6 +529,15 @@ class YoloEngine:
             sem_map = cv2.resize(
                 sem_map.astype(np.int32), (w, h), interpolation=cv2.INTER_NEAREST
             )
+
+        if conf_map is not None:
+            conf_arr = np.squeeze(np.asarray(conf_map, dtype=np.float32))
+            if conf_arr.ndim != 2:
+                conf_arr = None
+            elif conf_arr.shape[0] != h or conf_arr.shape[1] != w:
+                conf_arr = cv2.resize(conf_arr, (w, h), interpolation=cv2.INTER_LINEAR)
+        else:
+            conf_arr = None
 
         frame_area = float(max(1, w * h))
         min_area = max(300.0, frame_area * self.min_region_area_ratio)
@@ -551,11 +570,21 @@ class YoloEngine:
                 poly = self._simplify_polygon(cnt.reshape(-1, 2), w, h)
                 coverage_pct = round((area / frame_area) * 100.0, 1)
 
+                region_conf = 1.0
+                if conf_arr is not None and bw > 0 and bh > 0:
+                    roi_mask = np.zeros((bh, bw), dtype=np.uint8)
+                    shifted_cnt = cnt - np.array([[[x, y]]], dtype=np.int32)
+                    cv2.drawContours(roi_mask, [shifted_cnt], -1, 1, thickness=-1)
+                    roi_conf = conf_arr[y : y + bh, x : x + bw]
+                    vals = roi_conf[roi_mask > 0]
+                    if vals.size > 0:
+                        region_conf = round(float(vals.mean()), 3)
+
                 detections.append(
                     {
                         "class": label,
                         "raw_class": raw_name,
-                        "confidence": 1.0,
+                        "confidence": region_conf,
                         "coverage_pct": coverage_pct,
                         "is_semantic": True,
                         "bbox": [x1, y1, x2, y2],
@@ -569,7 +598,10 @@ class YoloEngine:
                     }
                 )
 
-        detections.sort(key=lambda d: d.get("coverage_pct", 0.0), reverse=True)
+        detections.sort(
+            key=lambda d: (float(d.get("confidence") or 0.0), float(d.get("coverage_pct") or 0.0)),
+            reverse=True,
+        )
         return detections
 
     def infer(self, frame: np.ndarray) -> list[dict[str, Any]]:
@@ -700,11 +732,11 @@ class YoloEngine:
                 x1, y1, x2, y2 = [int(v) for v in bbox]
                 cv2.rectangle(annotated, (x1, y1), (x2, y2), color, 2)
 
+                conf_pct = int(round(float(det.get("confidence") or 0.0) * 100))
                 if det.get("is_semantic"):
-                    text = f"{cls_label} ({det.get('coverage_pct', 0.0):.1f}%)"
+                    text = f"{cls_label} {conf_pct}% ({det.get('coverage_pct', 0.0):.1f}%)"
                 else:
-                    conf = float(det.get("confidence") or 0.0)
-                    text = f"{cls_label} {int(round(conf * 100))}%"
+                    text = f"{cls_label} {conf_pct}%"
 
                 (tw, th), baseline = cv2.getTextSize(
                     text, cv2.FONT_HERSHEY_SIMPLEX, 0.55, 2
